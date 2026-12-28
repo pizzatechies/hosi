@@ -158,9 +158,11 @@ export function stockRoutes(route: Route) {
     await audit(t, ctx, 'wrote', 'purchase order', po.id)
     return po
   })
-  route('GET', '/reorder', 'procurement.view', none, (t, _b, ctx) => t.query(`select i.id item_id, concat_ws(' ', i.name, i.strength) item, i.unit, i.reorder_level, x.usable, greatest(i.reorder_level * 2 - x.usable, 1) quantity,
+  route('GET', '/reorder', 'procurement.view', none, (t, _b, ctx) => t.query(`select i.id item_id, concat_ws(' ', i.name, i.strength) item, i.unit, i.reorder_level, x.usable, o.on_order, greatest(i.reorder_level * 2 - x.usable - o.on_order, 0) quantity,
       coalesce((select l.unit_cost from purchase_order_lines l where l.item_id = i.id order by l.id desc limit 1), (select unit_cost from batches where item_id = i.id order by id desc limit 1), 0) unit_cost
-    from items i, lateral (select coalesce(sum(b.quantity),0) usable from batches b join stores s on s.id = b.store_id where b.item_id = i.id and s.branch_id = $1 and (b.expiry is null or b.expiry > current_date)) x where i.active and i.reorder_level > 0 and x.usable <= i.reorder_level order by i.name`, [ctx.branchId]))
+    from items i, lateral (select coalesce(sum(b.quantity),0) usable from batches b join stores s on s.id = b.store_id where b.item_id = i.id and s.branch_id = $1 and (b.expiry is null or b.expiry > current_date)) x,
+      lateral (select coalesce(sum(l.quantity - l.received),0) on_order from purchase_order_lines l join purchase_orders p on p.id = l.po_id where l.item_id = i.id and p.branch_id = $1 and p.status in ('draft','approved','part_received')) o
+    where i.active and i.reorder_level > 0 and x.usable <= i.reorder_level order by (x.usable + o.on_order <= i.reorder_level) desc, i.name`, [ctx.branchId]))
   const getPo = async (t: Tx, poId: number, ctx: Ctx, st: string[]) => {
     const po = await t.maybe('select * from purchase_orders where id = $1 and branch_id = $2 for update', [poId, ctx.branchId]); if (!po) throw notFound('Purchase order')
     if (!st.includes(po.status)) throw new Refusal(`This order is already ${po.status.replace('_', ' ')}.`)

@@ -170,3 +170,11 @@ test('blood is screened, matched and never issued twice', async () => {
   assert.deepEqual(ok(await tech('GET', `/blood/requests/${req.id}/matches?group=${encodeURIComponent('B+')}`)).map((u: any) => u.unit_no), ['U1'])
   ok(await issue(good)); refused(await issue(good), 409)
 })
+
+test('an emergency can have O negative red cells before the crossmatch, and nothing else', async () => {
+  const p = await patient(w), { visit: v } = await visit(w, { type: 'emergency' }, p), clean = { hiv: 'negative', hepatitis_b: 'negative', hepatitis_c: 'negative', syphilis: 'negative' }
+  const unit = async (unit_no: string, blood_group: string) => { const u = ok(await tech('POST', '/blood/units', { unit_no, blood_group, component: 'red_cells', collected_on: '2020-01-01', expires_on: '2099-01-01' })); ok(await tech('POST', `/blood/units/${u.id}/screen`, clean)); return u.id }
+  const neg = await unit('E1', 'O-'), same = await unit('E2', 'A+'), ask = async (priority: string) => ok(await doctor('POST', `/visits/${v.id}/blood`, { component: 'red_cells', units: 1, indication: 'Bleeding', priority })).id
+  const issue = (r: number, u: number) => tech('POST', `/blood/requests/${r}/issue`, { unit_ids: [u], recipient_group: 'A+', crossmatched: false }), now = await ask('emergency')
+  refused(await issue(await ask('urgent'), neg), 400, /crossmatch/); refused(await issue(now, same), 409, /only O- red cells/); ok(await issue(now, neg))
+})

@@ -144,7 +144,7 @@ export function authRoutes(app: FastifyInstance, db: Db, setupCode: string) {
       user: u, permissions: await db.query(`select distinct p from user_roles ur join roles r on r.id = ur.role_id, unnest(r.permissions) p where ur.user_id = $1`, [ctx.userId]).then((r) => r.map((x) => x.p).filter(ctx.can)),
       roles: (await db.query('select r.name from user_roles ur join roles r on r.id = ur.role_id where ur.user_id = $1 order by r.name', [ctx.userId])).map((r) => r.name),
       modules: MODULES.map((m) => ({ key: m.key, label: m.label, group: m.group, on: m.always || ctx.on(m.key) })),
-      hospital: s.hospital, money: s.money, demo: s.demo, branch: await db.one('select id, name from branches where id = $1', [ctx.branchId]),
+      hospital: s.hospital, money: s.money, demo: s.demo, timezone: (await db.one('show timezone')).TimeZone, branch: await db.one('select id, name from branches where id = $1', [ctx.branchId]),
       branches: await db.query(`select id, name from branches where active and ($1 or id = $2) order by name`, [ctx.allBranches, ctx.branchId]),
     }
   })

@@ -22,7 +22,9 @@ const TESTS = ['hiv', 'hepatitis_b', 'hepatitis_c', 'syphilis'] as const
 export async function issueBlood(t: Tx, ctx: Ctx, requestId: number, unitIds: number[], recipient: Group, crossmatched: boolean) {
   const r = await t.maybe('select * from blood_requests where id = $1 and branch_id = $2 for update', [requestId, ctx.branchId]); if (!r) throw notFound('Request')
   if (r.status !== 'requested') throw new Refusal(`This request is already ${r.status}.`)
-  if (!crossmatched) throw new Refusal('Confirm that the crossmatch was done and is compatible.', 400)
+  // In an emergency there may be no time to crossmatch. Only O negative red cells may go out that way.
+  const rushed = !crossmatched && r.priority === 'emergency' && r.component === 'red_cells'
+  if (!crossmatched && !rushed) throw new Refusal('Confirm that the crossmatch was done and is compatible.', 400)
   const p = await t.one('select blood_group from patients where id = $1', [r.patient_id])
   if (p.blood_group && p.blood_group !== recipient) throw new Refusal(`The patient's record says ${p.blood_group}, but the sample says ${recipient}. Stop and test a new sample.`)
   const { n } = await t.one('select count(*) n from blood_issues where request_id = $1', [r.id])
@@ -32,13 +34,14 @@ export async function issueBlood(t: Tx, ctx: Ctx, requestId: number, unitIds: nu
     if (unit.status !== 'available') throw new Refusal(`Unit ${unit.unit_no} is ${unit.status}, so it cannot be issued.`)
     if (unit.expired) throw new Refusal(`Unit ${unit.unit_no} has expired.`)
     if (unit.component !== r.component) throw new Refusal(`Unit ${unit.unit_no} is ${unit.component.replace('_', ' ')}, not ${r.component.replace('_', ' ')}.`)
+    if (rushed && unit.blood_group !== 'O-') throw new Refusal('Without a crossmatch, only O- red cells can be issued.')
     if (!compatible(unit.component, unit.blood_group, recipient)) throw new Refusal(`Unit ${unit.unit_no} is ${unit.blood_group} and is not compatible with ${recipient}.`)
     await t.query(`update blood_units set status = 'issued' where id = $1`, [unit.id])
     await t.query('insert into blood_issues (request_id, unit_id, recipient_group, issued_by) values ($1,$2,$3,$4)', [r.id, unit.id, recipient, ctx.userId])
   }
   if (!p.blood_group) await t.query('update patients set blood_group = $2 where id = $1', [r.patient_id, recipient])
   if (n + unitIds.length === r.units) await t.query(`update blood_requests set status = 'issued' where id = $1`, [r.id])
-  await audit(t, ctx, 'issued blood', 'blood request', r.id, { units: unitIds, recipient }, r.patient_id)
+  await audit(t, ctx, 'issued blood', 'blood request', r.id, { units: unitIds, recipient, crossmatched }, r.patient_id)
 }
 
 export function bloodRoutes(route: Route) {
