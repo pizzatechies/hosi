@@ -34,7 +34,7 @@ export function RefInput({ name, value, label, onPick, filter, disabled, id, pla
   const own = useId(), [open, setOpen] = useState(false), [text, setText] = useState<string | null>(null), [term, setTerm] = useState(''), [at, setAt] = useState(0), [picked, setPicked] = useState<Choice | null>(null), box = useRef<HTMLDivElement>(null)
   useEffect(() => { const t = setTimeout(() => setTerm(text ?? ''), 180); return () => clearTimeout(t) }, [text])
   const params = Object.fromEntries(Object.entries(filter ?? {}).map(([k, v]) => [`f_${k}`, v]))
-  const { data: options, isFetching } = useGet<Choice[]>(open && `/lookup/${name}${qs({ q: term, ...params })}`)
+  const { data: options, isFetching, isPlaceholderData } = useGet<Choice[]>(open && `/lookup/${name}${qs({ q: term, ...params })}`)
   const { data: current } = useGet<Choice[]>(value && !label && picked?.id !== value ? `/lookup/${name}?id=${value}` : null, { keep: false })
   const shown = !value ? '' : picked?.id === value ? picked.label : label ?? current?.[0]?.label ?? ''
   const pick = (c: Choice | null) => { setPicked(clearAfter ? null : c); setText(null); setTerm(''); setOpen(false); onPick(c) }
@@ -44,7 +44,7 @@ export function RefInput({ name, value, label, onPick, filter, disabled, id, pla
         value={text ?? shown} onFocus={(e) => { e.target.select(); setOpen(true); setAt(0) }} onClick={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setAt(0) }}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setAt((i) => Math.min(i + 1, (options?.length ?? 1) - 1)) } else if (e.key === 'ArrowUp') { e.preventDefault(); setAt((i) => Math.max(i - 1, 0)) }
-          else if (e.key === 'Enter' && open) { e.preventDefault(); if (options?.[at] && term === (text ?? '')) pick(options[at]) } else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); setText(null) }
+          else if (e.key === 'Enter' && open) { e.preventDefault(); if (options?.[at] && !isPlaceholderData && term === (text ?? '')) pick(options[at]) } else if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); setText(null) }
         }} />
       {open && <ul id={`${own}l`} role="listbox">
         {options?.map((o, i) => <li key={o.id} id={`${own}${i}`} role="option" aria-selected={i === at} onMouseEnter={() => setAt(i)} onMouseDown={(e) => { e.preventDefault(); pick(o) }}><b style={{ fontWeight: 500 }}>{o.label}</b>{o.hint && <span>{o.hint}</span>}</li>)}

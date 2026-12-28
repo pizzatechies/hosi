@@ -12,10 +12,16 @@ export interface Warning { level: 'serious' | 'notice'; text: string }
 const norm = (s: string) => s.toLowerCase().replace(/sul(ph|f)(a|ur|onamide)?s?\b|septrin|co-?trimoxazole/g, 'sulfonamide').replace(/\b(penicillin|cephalosporin|nsaid|macrolide|quinolone|sulfonamide)s\b/g, '$1').trim()
 const CROSS: Record<string, string[]> = { penicillin: ['cephalosporin', 'carbapenem'] }
 
-/** Checks one medicine against recorded allergies, current medicines and the hospital's interaction list. */
-export async function checkMedicine(t: Tx, patientId: number, itemId: number, alongside: number[] = []): Promise<Warning[]> {
-  const it = await t.maybe('select * from items where id = $1', [itemId]); if (!it) throw notFound('Medicine')
-  const out: Warning[] = []
+/** A medicine typed by name borrows the ingredient and class of the listed medicine it matches, so it is checked just the same. */
+async function typedMedicine(t: Tx, name: string) {
+  const known = await t.maybe(`select generic_name, drug_class from (select coalesce(generic_name, name) generic_name, drug_class from items where kind = 'medicine') i
+    where char_length(generic_name) > 3 and ($1 ilike '%' || generic_name || '%' or (char_length($1) > 4 and generic_name ilike $1 || '%')) order by (drug_class is null), char_length(generic_name) desc limit 1`, [name.trim()])
+  return { id: null, name: name.trim(), generic_name: known?.generic_name ?? null, drug_class: known?.drug_class ?? null, known: !!known }
+}
+/** Checks one medicine, from the list or typed by name, against recorded allergies, current medicines and the hospital's interaction list. */
+export async function checkMedicine(t: Tx, patientId: number, medicine: number | string, alongside: (number | string)[] = []): Promise<Warning[]> {
+  const it = typeof medicine === 'string' ? await typedMedicine(t, medicine) : await t.maybe('select * from items where id = $1', [medicine]); if (!it) throw notFound('Medicine')
+  const out: Warning[] = [], ids = alongside.filter((x) => typeof x === 'number'), typed = alongside.filter((x) => typeof x === 'string')
   const names = [it.generic_name, it.name, it.drug_class].filter(Boolean).map(norm)
   for (const a of await t.query('select * from patient_allergies where patient_id = $1 and active', [patientId])) {
     const s = norm(a.substance)
@@ -27,15 +33,19 @@ export async function checkMedicine(t: Tx, patientId: number, itemId: number, al
     else for (const [from, to] of Object.entries(CROSS))
       if ((s.includes(from) || kin.includes(from)) && to.some((x) => norm(it.drug_class ?? '').includes(x))) out.push({ level: 'notice', text: `May cross-react with recorded ${a.substance} allergy` })
   }
-  const current = await t.query(`select distinct i.id, i.name, i.generic_name from prescription_items x join prescriptions r on r.id = x.prescription_id join items i on i.id = x.item_id
-    where (r.patient_id = $1 and x.status = 'active' and r.status <> 'cancelled' and r.created_at > now() - make_interval(days => coalesce(x.days, 7))) or i.id = any($2::bigint[])`, [patientId, alongside])
+  const current = await t.query(`select distinct i.id, coalesce(i.name, x.medicine) name, i.generic_name from prescription_items x join prescriptions r on r.id = x.prescription_id left join items i on i.id = x.item_id
+      where r.patient_id = $1 and x.status = 'active' and r.status <> 'cancelled' and r.created_at > now() - make_interval(days => coalesce(x.days, 7))
+    union select id, name, generic_name from items where id = any($2::bigint[])`, [patientId, ids])
+  for (const n of typed) current.push(await typedMedicine(t, n))
   const g = (x: any) => (x.generic_name ?? x.name).toLowerCase()
   for (const c of current) {
-    if (c.id !== it.id && g(c) === g(it)) out.push({ level: 'notice', text: `Already taking ${c.name}, which is the same medicine` })
-    if (c.id === it.id && !alongside.includes(c.id)) out.push({ level: 'notice', text: `Already prescribed and still running` })
+    const same = c.id !== null && c.id === it.id
+    if (!same && g(c) === g(it)) out.push({ level: 'notice', text: `Already taking ${c.name}, which is the same medicine` })
+    if (same && !ids.includes(c.id)) out.push({ level: 'notice', text: `Already prescribed and still running` })
     const hit = await t.maybe(`select * from drug_interactions where ($1 like '%' || lower(a) || '%' and $2 like '%' || lower(b) || '%') or ($1 like '%' || lower(b) || '%' and $2 like '%' || lower(a) || '%')`, [g(it), g(c)])
-    if (hit && c.id !== it.id) out.push({ level: hit.severity === 'serious' ? 'serious' : 'notice', text: `With ${c.name}: ${hit.note}` })
+    if (hit && !same) out.push({ level: hit.severity === 'serious' ? 'serious' : 'notice', text: `With ${c.name}: ${hit.note}` })
   }
+  if (it.known === false) out.push({ level: 'notice', text: `${it.name} is not on the hospital's list, so only its name was checked. Check it yourself against allergies and other medicines.` })
   return out
 }
 
@@ -49,9 +59,9 @@ export async function prescribe(t: Tx, ctx: Ctx, visitId: number, lines: RxLine[
     const it = l.item_id ? await t.maybe('select * from items where id = $1 and active', [l.item_id]) : null
     if (l.item_id && !it) throw notFound('Medicine')
     if (!it && !l.medicine) throw new Refusal('Choose a medicine, or type its name.', 400)
-    const warnings = it ? await checkMedicine(t, v.patient_id, it.id, ids.filter((x) => x !== it.id)) : []
+    const warnings = await checkMedicine(t, v.patient_id, it?.id ?? l.medicine!, lines.filter((x) => x !== l).flatMap((x) => x.item_id ?? x.medicine ?? []))
     if (warnings.some((w) => w.level === 'serious') && !l.override_reason?.trim())
-      throw new Refusal(`${it!.name}: ${warnings.find((w) => w.level === 'serious')!.text}. Choose something else, or give a reason to continue.`, 409, { line: i, warnings })
+      throw new Refusal(`${it?.name ?? l.medicine}: ${warnings.find((w) => w.level === 'serious')!.text}. Choose something else, or give a reason to continue.`, 409, { line: i, warnings })
     const overrode = warnings.length ? l.override_reason?.trim() : undefined
     const row = await t.one(`insert into prescription_items (prescription_id, item_id, medicine, dose, route, frequency, days, quantity, instructions, warnings, override_reason) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
       [rx.id, it?.id ?? null, it ? [it.name, it.strength].filter(Boolean).join(' ') : l.medicine, l.dose, l.route, l.frequency, l.days ?? null, l.quantity, l.instructions ?? null, JSON.stringify(warnings), overrode ?? null])
@@ -108,10 +118,10 @@ export function pharmacyRoutes(route: Route) {
       from items i where i.active and i.kind in ('medicine','vaccine','consumable') and ($2::text is null or concat_ws(' ', i.name, i.generic_name, i.strength) ilike '%' || $2 || '%') order by (i.kind = 'medicine') desc, i.name limit 20`, [ctx.branchId, b.q ?? null])
     return rows
   })
-  route('POST', '/visits/:id/prescriptions/check', 'clinical.prescribe', z.object({ id, item_ids: z.array(id).max(40) }), async (t, b) => {
+  route('POST', '/visits/:id/prescriptions/check', 'clinical.prescribe', z.object({ id, item_ids: z.array(id).max(40), names: z.array(need).max(40).default([]) }), async (t, b) => {
     const v = await t.maybe('select patient_id from visits where id = $1', [b.id]); if (!v) throw notFound('Visit')
-    const out: Record<number, Warning[]> = {}
-    for (const i of b.item_ids) out[i] = await checkMedicine(t, v.patient_id, i, b.item_ids.filter((x) => x !== i))
+    const out: Record<string, Warning[]> = {}, all = [...b.item_ids, ...b.names]
+    for (const m of all) out[m] = await checkMedicine(t, v.patient_id, m, all.filter((x) => x !== m))
     return out
   })
   route('POST', '/visits/:id/prescriptions', 'clinical.prescribe', z.object({ id, notes: opt(text), lines: z.array(z.object({

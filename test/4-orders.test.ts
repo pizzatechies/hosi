@@ -178,3 +178,13 @@ test('an emergency can have O negative red cells before the crossmatch, and noth
   const issue = (r: number, u: number) => tech('POST', `/blood/requests/${r}/issue`, { unit_ids: [u], recipient_group: 'A+', crossmatched: false }), now = await ask('emergency')
   refused(await issue(await ask('urgent'), neg), 400, /crossmatch/); refused(await issue(now, same), 409, /only O- red cells/); ok(await issue(now, neg))
 })
+test('a medicine typed by name is checked like one from the list', async () => {
+  const doctor = await w.as('Doctor'), { patient: p, visit: v } = await visit(w)
+  ok(await doctor('POST', `/patients/${p.id}/allergies`, { substance: 'penicillin' }))
+  const typed = (medicine: string, more: object = {}) => doctor('POST', `/visits/${v.id}/prescriptions`, { lines: [{ medicine, dose: '1', route: 'Oral', frequency: 'Once a day', quantity: 5, ...more }] })
+  refused(await typed('Amoxicillin'), 409, /Allergic to penicillin/)
+  refused(await typed('amoxicillin 250 mg syrup'), 409, /Allergic to penicillin/)
+  const seen = ok(await doctor('POST', `/visits/${v.id}/prescriptions/check`, { item_ids: [], names: ['Amoxicillin', 'Zzyrtol', 'Paracetamol'] }))
+  assert.equal(seen.Amoxicillin[0].level, 'serious'); assert.equal(seen.Zzyrtol[0].level, 'notice'); assert.match(seen.Zzyrtol[0].text, /not on the hospital's list/); assert.equal(seen.Paracetamol.length, 0)
+  ok(await typed('Amoxicillin', { override_reason: 'Tolerated last year' })); ok(await typed('Zzyrtol'))
+})
