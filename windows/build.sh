@@ -46,9 +46,9 @@ for f in vcruntime140 vcruntime140_1 msvcp140; do cp "$WORK/vcdll/$f.dll_amd64" 
 
 echo "Installer"
 for s in 16 24 32 48 64 128 256; do rsvg-convert -w $s -h $s web/public/icon.svg -o "$WORK/i$s.png"; done
-node windows/icon.mjs "$STAGE/icon.ico" "$WORK"/i{16,24,32,48,64,128,256}.png
+node windows/icon.mjs "$WORK/icon.ico" "$WORK"/i{16,24,32,48,64,128,256}.png; cp "$WORK/icon.ico" "$STAGE/"
 for f in windows/*.cmd; do sed 's/\r*$/\r/' "$f" > "$STAGE/$(basename "$f")"; done
 makensis -V2 -DVERSION="$VERSION" -DICON="$STAGE/icon.ico" -DOUT="$STAGE/Hospital System.exe" windows/open.nsi
 [ -z "${KEEP_STAGE:-}" ] || { mkdir -p "$KEEP_STAGE"; cp -r "$STAGE/." "$KEEP_STAGE/"; }
-makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DOUT="$OUT/Hospital-System-Setup.exe" windows/installer.nsi
+makensis -V2 -DVERSION="$VERSION" -DSTAGE="$STAGE" -DSIDE="$WORK/side.bmp" -DOUT="$OUT/Hospital-System-Setup.exe" windows/installer.nsi
 ls -l "$OUT/Hospital-System-Setup.exe"; sha256sum "$OUT/Hospital-System-Setup.exe"

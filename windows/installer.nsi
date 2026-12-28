@@ -1,4 +1,4 @@
-; Builds Hospital-System-Setup.exe. Run windows/build.sh, which passes STAGE, OUT and VERSION.
+; Builds Hospital-System-Setup.exe. Run windows/build.sh, which passes STAGE, SIDE, OUT and VERSION.
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -30,10 +30,17 @@ Var Told
 
 !define MUI_ICON "${STAGE}\icon.ico"
 !define MUI_UNICON "${STAGE}\icon.ico"
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDE}"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "${SIDE}"
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install the hospital system"
 !define MUI_WELCOMEPAGE_TEXT "Install this on one computer that stays on, such as the one in the office. Staff then open the hospital system in a browser, on this computer or on any other computer, tablet or phone in the building.$\r$\n$\r$\nEverything it needs is included. Nothing is downloaded.$\r$\n$\r$\nIf it is already installed, this updates it and keeps all records."
 !insertmacro MUI_PAGE_WELCOME
+!define MUI_PAGE_HEADER_TEXT "What to install"
+!define MUI_PAGE_HEADER_SUBTEXT "Most hospitals keep both."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Point at a line to see what it does."
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST " "
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_PRE Tell
@@ -91,7 +98,7 @@ Section "Hospital system" Main
   WriteRegDWORD HKLM "${KEY}" NoRepair 1
 SectionEnd
 
-Section "Open it from other devices" Network
+Section "Open it from other computers, tablets and phones" Network
 SectionEnd
 
 Section "-Start"
