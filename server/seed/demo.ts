@@ -176,7 +176,7 @@ async function load(db: Db) {
     for (const [code, o] of placed) { await settle(t, v.id); await collect(t, who.lab!, o.id); await enterResults(t, who.lab!, o.id, results(code, icd)); if (until !== 'review') await verifyResults(t, who.lab!, o.id) }
     if (until === 'review') return v
     await leaveQueue(t, v.id, 'consultation')
-    await t.query(`insert into diagnoses (visit_id, patient_id, icd_code, name, certainty, is_primary, recorded_by) select $1, $2, code, name, 'confirmed', true, $4 from icd_codes where code = $3`, [v.id, v.patient_id, icd, doc.userId])
+    await diagnose(t, doc, v, icd)
     const warned = await t.maybe('select 1 from patient_allergies where patient_id = $1', [p.id])
     const rx = warned ? null : await prescribe(t, doc, v.id, meds.map(([code, dose, frequency, days, quantity]) => ({ item_id: items[code]!, dose, route: 'Oral', frequency, days, quantity, override_reason: 'Reviewed with the patient' })))
     if (until === 'pharmacy') return v
@@ -187,13 +187,17 @@ async function load(db: Db) {
     return v
   }
 
+  const diagnose = async (t: Tx, ctx: Ctx, v: any, code: string) => { await t.query(`insert into diagnoses (visit_id, patient_id, icd_code, name, certainty, is_primary, recorded_by) select $1, $2, code, name, 'confirmed', true, $4 from icd_codes where code = $3`, [v.id, v.patient_id, code, ctx.userId]) }
+  const REASONS: Record<string, string> = { 'Severe malaria': 'B50.9', Pneumonia: 'J18.9', 'Severe pneumonia': 'J18.9', Dehydration: 'E86', 'Infected wound': 'T14.1', Cellulitis: 'L03.9', 'Diabetic foot ulcer': 'E11.9', 'Fractured leg after a road accident': 'S82.9', 'High blood pressure with headache': 'I10', 'Acute appendicitis': 'K35.8', 'Septic shock': 'A41.9' }
+
   say('Six weeks of visits')
   let turn = 7
-  const next = () => people[turn++ % people.length]!
+  // New faces keep arriving through the six weeks.
+  const next = (daysAgo: number) => people[turn++ % Math.ceil(people.length * (0.4 + 0.6 * (42 - daysAgo) / 42))]!
   for (let d = 42; d >= 1; d--) {
     const { dow } = await db.one('select extract(dow from current_date - $1::int)::int dow', [d]), n = dow === 0 ? 2 : between(4, 8)
     for (let i = 0; i < n; i++) await db.tx(async (t) => {
-      const p = next()
+      const p = next(d)
       if (await t.maybe(`select 1 from visits where patient_id = $1 and (status = 'open' or arrived_at > current_date - $2::int)`, [p.id, d])) return
       await inThePast(t, d, 8 + rnd() * 9, () => outpatient(t, p, 'closed'))
     })
@@ -206,11 +210,13 @@ async function load(db: Db) {
   const adults = (sex: string) => people.filter((p) => !p.child && p.sex === sex)
   const women = adults('female'), men = adults('male'), kids = people.filter((p) => p.child)
   // Finished stays
-  for (const [p, ward, reason, nights, ago] of [[men[9], 'Male ward', 'Severe malaria', 3, 20], [women[9], 'Female ward', 'Pneumonia', 4, 16], [kids[6], 'Children\'s ward', 'Dehydration', 2, 12], [men[10], 'Male ward', 'Infected wound', 5, 8], [women[10], 'Female ward', 'Kidney infection', 3, 4]] as const) {
+  for (const [p, ward, reason, nights, ago] of [[men[9], 'Male ward', 'Severe malaria', 3, 20], [women[9], 'Female ward', 'Pneumonia', 4, 16], [kids[6], 'Children\'s ward', 'Dehydration', 2, 12], [men[10], 'Male ward', 'Infected wound', 5, 8], [women[10], 'Female ward', 'Cellulitis', 3, 4]] as const) {
     const bedId = await free(ward)
     await db.tx((t) => inThePast(t, ago, 11, async () => {
       const a = await admit(t, who.doctor!, { patientId: p!.id, bedId, reason, attendingId: users.doctor, coverId: p!.cover })
       await t.query('update admissions set admitted_at = admitted_at - make_interval(days => $2) where id = $1', [a.id, nights]); await t.query('update bed_days set day = day - $2::int where admission_id = $1', [a.id, nights]); await t.query('update visits set arrived_at = arrived_at - make_interval(days => $2), provider_id = $3 where id = $1', [a.visit_id, nights, users.doctor])
+      const v = await t.one('select * from visits where id = $1', [a.visit_id]); await diagnose(t, who.doctor!, v, REASONS[reason]!)
+      await note(t, who.doctor!, v, 'discharge', { 'Reason for admission': reason, 'Course in hospital': 'Treated on the ward and improved steadily.', 'Condition at discharge': 'Well, eating and walking.', 'Follow-up': 'Outpatient clinic in one week, or sooner if not well.' })
       await vit(t, a.visit_id); await discharge(t, who.doctor!, a.id, 'home'); await t.query(`update bed_days set day = day - $2::int where admission_id = $1`, [a.id, ago]); await settle(t, a.visit_id)
     }))
     await db.query(`update cleaning_tasks set status = 'done', finished_at = created_at + interval '1 hour', assigned_to = 'Tom Njuguna' where bed_id = $1`, [bedId]); await db.query(`update beds set status = 'free' where id = $1`, [bedId])
@@ -223,6 +229,7 @@ async function load(db: Db) {
       const a = await inThePast(t, nights, 14, async () => { const x = await admit(t, who.doctor!, { patientId: p!.id, bedId, reason, attendingId: ward === 'Maternity' ? users.doctor2 : users.doctor, diet, coverId: p!.cover }); await t.query('update visits set provider_id = $2 where id = $1', [x.visit_id, users.doctor]); await vit(t, x.visit_id, p!.child ? { weight_kg: 12 } : {}); return x })
       await t.query('update bed_days set day = day - $2::int where admission_id = $1', [a.id, nights]); await accrueBedDays(t, boss, a.id)
       const v = await t.one('select * from visits where id = $1', [a.visit_id])
+      if (REASONS[reason]) await diagnose(t, who.doctor!, v, REASONS[reason])
       await note(t, who.doctor!, v, 'progress', { Progress: bad ? 'Still unwell. Fever overnight and breathing fast.' : 'Improving. Ate breakfast.', Plan: bad ? 'Continue IV antibiotics. Repeat blood tests.' : 'Continue treatment.' })
       await vit(t, a.visit_id, bad ? { temperature: 38.9, pulse: 118, respiration: 25, systolic: 98, diastolic: 58, spo2: 92, on_oxygen: true } : {})
       const rx = await prescribe(t, who.doctor!, a.visit_id, [...(reason.includes('malaria') ? [{ item_id: items.MED013!, dose: '2.4 mg/kg', route: 'IV', frequency: 'Every 12 hours', days: 2, quantity: 4 }] : [{ item_id: items.MED007!, dose: '1 g', route: 'IV', frequency: 'Every 12 hours', days: 5, quantity: 10, override_reason: 'Reviewed' }]), { item_id: items.MED001!, dose: '2 tablets', route: 'Oral', frequency: 'Every 8 hours', days: 5, quantity: 30 }, { item_id: items.MED034!, dose: '500 ml', route: 'IV', frequency: 'Every 8 hours', days: 1, quantity: 3 }])

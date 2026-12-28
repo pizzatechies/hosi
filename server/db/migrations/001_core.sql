@@ -268,7 +268,7 @@ create table prescription_items (
   item_id bigint references items, medicine text not null, dose text not null, route text not null, frequency text not null, days int,
   quantity numeric not null check (quantity > 0), dispensed numeric not null default 0 check (dispensed >= 0), instructions text,
   warnings jsonb not null default '[]', override_reason text,
-  status text not null default 'active' check (status in ('active','stopped')), stopped_by bigint references users, stopped_at timestamptz,
+  status text not null default 'active' check (status in ('active','stopped')), stopped_by bigint references users, stopped_at timestamptz, stop_reason text,
   check (dispensed <= quantity)
 );
 create index on prescription_items (prescription_id);

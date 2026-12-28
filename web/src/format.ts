@@ -40,6 +40,7 @@ export function age(dob?: string | null) {
   if (months < 24) return `${months} ${months === 1 ? 'month' : 'months'}`
   return `${Math.floor(months / 12)} yrs`
 }
+export const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`
 export const minutes = (m: number) => { const n = Math.round(m); return n < 60 ? `${n} min` : n < 1440 ? `${Math.floor(n / 60)} h ${n % 60} min` : `${Math.floor(n / 1440)} days` }
 /** Stored words like "in_progress" become "In progress". */
 export const words = (s?: string | null) => { const t = (s ?? '').replaceAll('_', ' '); return WORDS[s ?? ''] ?? t.charAt(0).toUpperCase() + t.slice(1) }

@@ -52,10 +52,11 @@ export async function prescribe(t: Tx, ctx: Ctx, visitId: number, lines: RxLine[
     const warnings = it ? await checkMedicine(t, v.patient_id, it.id, ids.filter((x) => x !== it.id)) : []
     if (warnings.some((w) => w.level === 'serious') && !l.override_reason?.trim())
       throw new Refusal(`${it!.name}: ${warnings.find((w) => w.level === 'serious')!.text}. Choose something else, or give a reason to continue.`, 409, { line: i, warnings })
+    const overrode = warnings.length ? l.override_reason?.trim() : undefined
     const row = await t.one(`insert into prescription_items (prescription_id, item_id, medicine, dose, route, frequency, days, quantity, instructions, warnings, override_reason) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) returning *`,
-      [rx.id, it?.id ?? null, it ? [it.name, it.strength].filter(Boolean).join(' ') : l.medicine, l.dose, l.route, l.frequency, l.days ?? null, l.quantity, l.instructions ?? null, JSON.stringify(warnings), l.override_reason ?? null])
+      [rx.id, it?.id ?? null, it ? [it.name, it.strength].filter(Boolean).join(' ') : l.medicine, l.dose, l.route, l.frequency, l.days ?? null, l.quantity, l.instructions ?? null, JSON.stringify(warnings), overrode ?? null])
     if (it) await addCharge(t, ctx, { visitId: v.id, itemId: it.id, quantity: l.quantity, source: ['prescription_item', row.id] })
-    if (l.override_reason) await audit(t, ctx, 'overrode warning', 'visit', v.id, { medicine: row.medicine, warnings, reason: l.override_reason }, v.patient_id)
+    if (overrode) await audit(t, ctx, 'overrode warning', 'visit', v.id, { medicine: row.medicine, warnings, reason: overrode }, v.patient_id)
   }
   if (!ids.length) await t.query(`update prescriptions set status = 'dispensed' where id = $1`, [rx.id])
   else if (v.type !== 'inpatient' && ctx.on('pharmacy')) await enqueue(t, ctx, v.id, 'pharmacy')
@@ -131,7 +132,7 @@ export function pharmacyRoutes(route: Route) {
   route('POST', '/prescription-items/:id/stop', ['clinical.prescribe', 'pharmacy.dispense'], z.object({ id, reason: need }), async (t, b, ctx) => {
     const x = await t.maybe('select x.*, r.visit_id, r.patient_id from prescription_items x join prescriptions r on r.id = x.prescription_id where x.id = $1 for update of x', [b.id]); if (!x) throw notFound('Medicine')
     if (x.status !== 'active') throw new Refusal('This medicine is already stopped.')
-    await t.query(`update prescription_items set status = 'stopped', stopped_by = $2, stopped_at = now(), override_reason = coalesce(override_reason, $3) where id = $1`, [x.id, ctx.userId, b.reason])
+    await t.query(`update prescription_items set status = 'stopped', stopped_by = $2, stopped_at = now(), stop_reason = $3 where id = $1`, [x.id, ctx.userId, b.reason])
     if (x.item_id && x.dispensed < x.quantity) await rebill(t, ctx, x, x.visit_id, x.dispensed, b.reason)
     await refreshRx(t, x.prescription_id)
     await audit(t, ctx, 'stopped medicine', 'visit', x.visit_id, { medicine: x.medicine, reason: b.reason }, x.patient_id)

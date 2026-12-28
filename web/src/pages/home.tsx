@@ -15,12 +15,11 @@ const WORK: [string, string, string, boolean?][] = [
 export default function Home() {
   const q = useGet('/home', { every: 30_000 }), { me } = useSession()
   return <Page title={`Hello, ${me.user.full_name.replace(/^(Dr|Prof|Mr|Mrs|Ms)\.?\s+/, '').split(' ')[0]}`} lead={`${weekday(today()).split(' ')[0]}, ${day(today())}. Here is what is waiting for you.`}><Ready q={q}>{(d) => {
-    const work = WORK.filter(([k]) => d.counts[k] > 0), quiet = WORK.filter(([k]) => d.counts[k] === 0)
+    const work = WORK.filter(([k]) => d.counts[k] > 0)
     return <>
       {d.critical.length > 0 && <Sheet title="Critical results in the last 24 hours" flush><Table rows={d.critical} keyOf={(r) => r.order_id} to={(r) => `/visit/${r.visit_id}`} cols={[{ h: 'Patient', v: (r: any) => <Person p={r} /> }, { h: 'Result', v: (r: any) => <span className="bad strong">{r.what ?? r.service}</span> }, { h: 'Released', v: (r: any) => when(r.verified_at) }]} /></Sheet>}
       {d.alerts.length > 0 && <Sheet title="Patients in bed who may be getting worse" flush><Table rows={d.alerts} keyOf={(r) => r.visit_id} to={(r) => `/visit/${r.visit_id}`} cols={[{ h: 'Patient', v: (r: any) => <Person p={r} /> }, { h: 'Bed', v: (r: any) => r.bed }, { h: 'Early warning score', v: (r: any) => <News n={r.news2} /> }, { h: 'Measured', v: (r: any) => when(r.taken_at) }]} /></Sheet>}
       <Sheet title="Waiting for you" flush>{work.length ? <div className="todo">{work.map(([k, label, to, hot]) => <Link key={k} to={to} className={hot ? 'hot' : ''}><b>{d.counts[k]}</b><span>{label}</span></Link>)}</div> : <Empty>Nothing is waiting for you right now.</Empty>}</Sheet>
-      {quiet.length > 0 && work.length > 0 && <p className="muted small" style={{ margin: '-4px 0 16px' }}>All clear: {quiet.map(([, l]) => l).join(', ')}.</p>}
       {d.notices.length > 0 && <Sheet title="Notices">{d.notices.map((n: any, i: number) => <div key={n.id} style={{ marginTop: i ? 14 : 0 }}><h3>{n.title}</h3><p className="pre">{n.body}</p><p className="muted small">{[n.by_name, day(dayOf(n.created_at))].filter(Boolean).join(', ')}</p></div>)}</Sheet>}
     </>
   }}</Ready></Page>
