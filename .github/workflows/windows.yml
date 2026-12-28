@@ -1,0 +1,42 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+  push:
+    paths: ['windows/**', 'server/**', 'web/**', 'package.json', 'package-lock.json', '.github/workflows/windows.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq nsis cabextract librsvg2-bin
+      - run: npm ci --no-audit --no-fund
+      - run: bash windows/build.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: Hospital-System-Setup, path: dist-windows/Hospital-System-Setup.exe, compression-level: 0, if-no-files-found: error }
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix: { os: [windows-2022, windows-2025] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Hospital-System-Setup }
+      - run: ./windows/test.ps1 -Setup "$PWD\Hospital-System-Setup.exe"
+        shell: pwsh
+      - if: failure()
+        shell: pwsh
+        run: |
+          Get-ChildItem "$env:ProgramData\Hospital System" -Recurse -Depth 1 | Format-Table FullName, Length
+          Get-Content "$env:ProgramData\Hospital System\logs\*.log" -Tail 60
+          schtasks /query /tn "Hospital System" /v /fo list

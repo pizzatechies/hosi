@@ -24,7 +24,23 @@ To start again with fresh sample data, stop it and rename the `data/demo` folder
 
 ## Install for a real hospital
 
-### With Docker (recommended)
+### On a Windows computer
+
+Run `Hospital-System-Setup.exe` on one computer that stays on (64-bit Windows 10 or newer). Everything is included and
+nothing else needs installing. At the end it shows the address and a one-time setup code. It then starts with Windows,
+and staff open it from the desktop, or in a browser on any device in the building.
+
+- Windows may say the publisher is unknown, because the file is not signed yet. Choose **More info**, then **Run anyway**.
+- If other devices cannot open it, set this computer's network to **Private** in Windows settings.
+- **Look after the system** in the start menu resets a password, makes a backup, goes back to a backup, or restarts it.
+- **Try the demo** in the start menu opens a sample hospital, kept apart from the real one.
+- Records, settings, logs and daily backups are in `C:\ProgramData\Hospital System`. Removing the program keeps them.
+- To update, run the newer installer. Records stay.
+
+Each push builds the installer and tests it on Windows: on GitHub open **Actions**, **Windows installer**, the newest run,
+**Artifacts**. To build it yourself on Linux: `bash windows/build.sh`.
+
+### With Docker
 
 1. Copy the example settings, then open `.env` and set a long `DB_PASSWORD` (letters and numbers only).
 
@@ -49,7 +65,8 @@ To start again with fresh sample data, stop it and rename the `data/demo` folder
 
 ### On one computer, without Docker
 
-This suits a small clinic. The database is built in and lives in `data/hospital`.
+The database is built in and lives in `data/hospital`. It is meant for trying things out: a power cut can damage it.
+For real patients set `DATABASE_URL` to a PostgreSQL server, or use one of the two ways above.
 
 ```bash
 npm install
@@ -91,6 +108,8 @@ Everything else (name, logo, prices, tax rates, departments, roles) is changed i
 **Copy backups to another place regularly.** A backup on the same computer does not survive theft, fire or a failed disk.
 Backups hold patient records, so keep them somewhere locked or encrypted.
 
+- **Windows installer:** a copy is made every day in `C:\ProgramData\Hospital System\backups`, one file for each day of
+  the week and one for each month. **Look after the system** makes one by hand and restores one.
 - **Docker:** a copy is made every night in `backups/`, one file for each day of the week and one for each month.
   If a night fails, `docker compose logs backup` says so.
 - **Built-in database:** a copy is made every day in `data/backups`, and the last 14 are kept.

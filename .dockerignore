@@ -7,3 +7,5 @@ test
 docs
 .env
 *.log
+dist-windows
+windows

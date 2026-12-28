@@ -1,8 +1,9 @@
-import { closeSync, mkdirSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { closeSync, mkdirSync, openSync, readFileSync, readlinkSync, rmSync, writeSync } from 'node:fs'
+import { basename, dirname, resolve } from 'node:path'
 
 const yes = (v?: string) => /^(1|true|yes|on)$/i.test(v ?? '')
-const demo = yes(process.env.DEMO)
+const demo = yes(process.env.DEMO) || process.argv.includes('--demo')
 
 /** Everything the installation can change from outside. See README.md. */
 export const config = {
@@ -22,7 +23,9 @@ export const config = {
 export function lockData(dir: string) {
   const file = `${dir}.lock`
   mkdirSync(dirname(dir), { recursive: true })
-  const running = (pid: number) => { try { process.kill(pid, 0); return true } catch (e: any) { return e.code === 'EPERM' } }
+  // After a power cut another program may have been given the same number, so its name has to match as well.
+  const node = basename(process.execPath), sameProgram = (pid: number) => { try { return process.platform === 'win32' ? execFileSync('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).includes(node) : basename(readlinkSync(`/proc/${pid}/exe`)) === node } catch { return true } }
+  const running = (pid: number) => { try { process.kill(pid, 0) } catch (e: any) { if (e.code !== 'EPERM') return false } return sameProgram(pid) }
   for (let i = 0; i < 2; i++) {
     try {
       const f = openSync(file, 'wx'); writeSync(f, String(process.pid)); closeSync(f)

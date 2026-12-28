@@ -1,5 +1,10 @@
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { lockData } from '../server/config.ts'
 import { ok, patient, PASSWORD, refused, world, type World } from './helpers.ts'
 
 let w: World
@@ -92,4 +97,14 @@ test('an idle session ends', async () => {
   const s = await w.login(u.username, PASSWORD)
   await w.db.query(`update sessions set last_seen_at = now() - interval '2 hours' where user_id = $1`, [u.id])
   refused(await w.call(s.cookie)('GET', '/patients'), 401)
+})
+
+test('a lock left behind by a power cut does not stop the next start', () => {
+  const dir = join(mkdtempSync(join(tmpdir(), 'hosi-')), 'db'), sh = spawn('sleep', ['30'])
+  try {
+    writeFileSync(`${dir}.lock`, String(sh.pid)) // the number now belongs to another program
+    lockData(dir)(); assert.equal(existsSync(`${dir}.lock`), false)
+    const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'])
+    try { writeFileSync(`${dir}.lock`, String(other.pid)); assert.throws(() => lockData(dir), /already running/) } finally { other.kill() }
+  } finally { sh.kill() }
 })
