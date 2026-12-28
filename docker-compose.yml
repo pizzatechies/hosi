@@ -1,0 +1,50 @@
+# One hospital. Copy .env.example to .env first, then: docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      DATABASE_URL: postgres://hospital:${DB_PASSWORD:?Copy .env.example to .env and set DB_PASSWORD}@db:5432/hospital
+      TIMEZONE: ${TIMEZONE:-Africa/Nairobi}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    ports:
+      - "${LISTEN:-0.0.0.0}:${PORT:-3000}:3000"
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hospital
+      POSTGRES_DB: hospital
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      TZ: ${TIMEZONE:-Africa/Nairobi}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hospital -d hospital"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Copies the whole database to ./backups: one file for each day of the week and one for each month.
+  # Each is replaced only after a newer copy has been completed.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGHOST: db
+      PGUSER: hospital
+      PGDATABASE: hospital
+      PGPASSWORD: ${DB_PASSWORD}
+      TZ: ${TIMEZONE:-Africa/Nairobi}
+    volumes:
+      - ./backups:/backups
+      - ./docker/backup.sh:/backup.sh:ro
+    entrypoint: ["bash", "/backup.sh"]
+
+volumes:
+  db:

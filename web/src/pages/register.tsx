@@ -82,7 +82,7 @@ function Import({ r, close }: { r: Reg; close: () => void }) {
   return <Dialog title={`Import ${r.label.toLowerCase()}`} onClose={close}><div className="dl-b" style={{ display: 'grid', gap: 14 }}>
     <p>Save your spreadsheet as CSV with these headings in the first row. <button className="btn quiet sm" onClick={() => saveCsv(`${r.key}-template`, fields.map((f) => f.label), [])}>Download an empty one</button></p>
     <input type="file" accept=".csv,text/csv" aria-label="CSV file" onChange={async (e) => { const f = e.target.files?.[0]; setBad(''); if (f) { const x = readCsv(await f.text()); setRows(x); if (!x.length) setBad('No rows found in that file.') } }} />
-    {bad && <p className="note bad" role="alert">{bad}</p>}{unknown.length > 0 && <p className="note warn">These columns will be ignored: {unknown.join(', ')}</p>}{missing.length > 0 && <p className="note bad">These columns are missing: {missing.map((f) => f.label).join(', ')}</p>}{rows.length > 0 && <p>{rows.length} rows ready. If one row is wrong, nothing is imported and you are told which.</p>}
+    {bad && <p className="note bad" role="alert">{bad}</p>}{unknown.length > 0 && <p className="note warn">These columns will be ignored: {unknown.join(', ')}</p>}{missing.length > 0 && <p className="note bad">These columns are missing: {missing.map((f) => f.label).join(', ')}</p>}{rows.length > 0 && !missing.length && <p>{rows.length} {rows.length === 1 ? 'row' : 'rows'} ready. If one row is wrong, nothing is imported and you are told which.</p>}
   </div><div className="dl-f"><button className="btn" onClick={close}>Cancel</button><button className="btn main-act" disabled={!rows.length || !!missing.length || busy} onClick={go}>{busy ? 'Importing' : 'Import'}</button></div></Dialog>
 }
 

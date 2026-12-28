@@ -7,6 +7,8 @@ export interface Field extends Omit<RegisterField, 'type' | 'options'> {
   type: RegisterField['type'] | 'password' | 'month'
   options?: (string | [string | number, string])[]
   wide?: boolean
+  /** Only shown when another field has one of these values. */
+  when?: Record<string, string[]>
   placeholder?: string
   auto?: boolean
 }
@@ -81,5 +83,5 @@ export const initial = (fields: Field[], from: Values = {}, me?: number): Values
 export const outgoing = (fields: Field[], v: Values): Values => Object.fromEntries(fields.map((f) => [f.name, v[f.name] === '' || v[f.name] == null ? null : f.type === 'datetime' && v[f.name].length === 16 ? fromLocal(v[f.name]) : v[f.name]]))
 
 export function FormFields({ fields, values, set, errors, labels, lock }: { fields: Field[]; values: Values; set: (name: string, v: any, c?: Choice | null) => void; errors?: Record<string, string>; labels?: Values; lock?: (f: Field) => boolean }) {
-  return <div className="form">{fields.map((f) => <FieldInput key={f.name} f={f} value={values[f.name]} set={(v, c) => set(f.name, v, c)} error={errors?.[f.name]} label={labels?.[f.name] === values[f.name] ? labels?.[`${f.name}__label`] : undefined} lock={lock?.(f)} />)}</div>
+  return <div className="form">{fields.filter((f) => !f.when || Object.entries(f.when).every(([k, v]) => v.includes(values[k]))).map((f) => <FieldInput key={f.name} f={f} value={values[f.name]} set={(v, c) => set(f.name, v, c)} error={errors?.[f.name]} label={labels?.[f.name] === values[f.name] ? labels?.[`${f.name}__label`] : undefined} lock={lock?.(f)} />)}</div>
 }

@@ -24,6 +24,13 @@ radiology, blood bank) · Pharmacy and stores (dispensing, batches, purchasing, 
 payments, claims, accounting, budgets) · People (staff, rotas, leave, attendance, payroll) · Support (ambulance,
 maintenance, laundry, kitchen, cleaning, mortuary) · Management (dashboards, reports, incidents, users, audit).
 
+Added the same day at the owner's request ("add eye care hospital and dentist hospital and ENT"):
+- **Eye care**: examinations, glasses prescriptions, glasses orders (frame sold from stock), eye treatments.
+- **Ear, nose and throat**: examinations, hearing tests graded from the better ear (WHO 2021), hearing aids, treatments.
+- **Dental, enlarged**: tooth chart, treatment plans charged only when done, braces, workshop orders.
+- Set-up choices for an eye, dental or ENT hospital; queues, roles, prices, diagnoses and printouts for each.
+- Theatre bookings now name the side (right, left, both).
+
 ## Not live in the first version
 Automatic M-Pesa prompts, SHA claim submission, KRA eTIMS, lab machine connections. Staff type codes or export files.
 

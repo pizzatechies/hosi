@@ -82,3 +82,11 @@ test('each specialty has its own queue and the counts reach the monthly report',
   const boss = await w.as('Manager'), m = (await w.db.one(`select to_char(current_date, 'YYYY-MM') m`)).m, special = ok(await boss('GET', `/reports/moh717?month=${m}`)).special, n = (c: string) => special.find((x: any) => x.clinic === c).n
   assert.equal(n('Tooth fillings'), 1); assert.equal(n('Eye clinic'), 1); assert.equal(n('Hearing tests'), 2)
 })
+test('answers that do not belong to the chosen hearing test are not kept', async () => {
+  const { patient } = await visit(w), x = ok(await ent('POST', '/r/hearing_tests', { patient_id: patient.id, kind: 'newborn_screening', right_screen: 'pass', left_screen: 'pass', right_500: 80 }))
+  assert.equal(x.right_500, null); assert.equal(x.hearing, 'Passed')
+})
+test('every kind of hospital starts with departments that exist', async () => {
+  const { MODULES, SIZES } = await import('../server/core/access.ts'), known = new Set(MODULES.map((m) => m.key))
+  for (const [size, list] of Object.entries(SIZES)) { for (const m of list) assert.ok(known.has(m), `${size}: ${m}`); if (['dental', 'eye', 'ent'].includes(size)) assert.ok(list.includes(size)) }
+})

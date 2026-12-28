@@ -55,6 +55,8 @@ export async function chargeRow(t: Tx, ctx: Ctx, r: Register, row: any) {
   await addCharge(t, ctx, { visitId: row.visit_id, serviceId: row.service_id, source: [r.table, row.id] })
 }
 
+/** Empties answers to questions that do not apply, such as tones on a newborn screening. */
+const clearHidden = (fields: Field[], data: any) => { for (const f of fields) if (f.when && !Object.entries(f.when).every(([k, v]) => v.includes(data[k]))) data[f.name] = null }
 export async function createRow(t: Tx, ctx: Ctx, r: Register, input: any) {
   const fields = r.fields.filter((f) => !f.auto)
   const given: any = { ...input }
@@ -67,6 +69,7 @@ export async function createRow(t: Tx, ctx: Ctx, r: Register, input: any) {
     data.visit_id = v?.id ?? null
   }
   if (!r.core) data.created_by = ctx.userId
+  clearHidden(fields, data)
   await r.check?.(t, data, ctx)
   const row = await insert(t, r.table, data)
   if (r.charge === 'add') await chargeRow(t, ctx, r, row)
@@ -143,7 +146,7 @@ export function registerRoutes(route: Route, registers: Register[]) {
         }
         await createRow(t, ctx, r, row)
       } catch (e: any) {
-        const why = e instanceof Refusal && e.extra?.fields ? Object.entries(e.extra.fields as any).map(([k, v]) => `${k}: ${v}`).join(', ') : e.code === '23505' ? 'already exists' : e.message
+        const why = e instanceof Refusal && e.extra?.fields ? Object.entries(e.extra.fields as any).map(([k, v]) => `${r.fields.find((f) => f.name === k)?.label ?? k}: ${v}`).join(', ') : e.code === '23505' ? 'already exists' : e.message
         throw new Refusal(`Row ${i + 1}: ${why}. Nothing was imported.`, 400)
       }
     }
@@ -163,8 +166,9 @@ export function registerRoutes(route: Route, registers: Register[]) {
     if (!fields.length) return before
     const data: any = parse(shape(fields), b)
     const merged: any = { ...before, ...data }
+    clearHidden(r.fields, merged)
     await r.check?.(t, merged, ctx, before)
-    for (const f of r.fields) if (f.auto && merged[f.name] !== before[f.name]) data[f.name] = merged[f.name]
+    for (const f of r.fields) if ((f.auto || f.when) && merged[f.name] !== before[f.name]) data[f.name] = merged[f.name]
     if (!r.core) data.updated_at = new Date().toISOString()
     const row = await update(t, r.table, b.id, data)
     await r.after?.(t, row, ctx, before)

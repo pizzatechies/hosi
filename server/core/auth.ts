@@ -92,7 +92,8 @@ export function authRoutes(app: FastifyInstance, db: Db, setupCode: string) {
     return reply.setCookie(COOKIE, token, cookie).send({ ok: true })
   })
 
-  app.post('/api/auth/login', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // Generous, because a whole hospital can share one internet address at shift change. Guessing at one account locks that account.
+  app.post('/api/auth/login', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = parse(z.object({ username: need, password: need }), req.body)
     const u = await db.maybe(`select *, locked_until > now() locked from users where lower(username) = lower($1)`, [b.username])
     // The same work is done for unknown names, so timing does not reveal who has an account.

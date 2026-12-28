@@ -11,6 +11,10 @@ export interface Field {
   ref?: string
   /** Narrows the choices of a `ref` field, such as { category: 'dental' }. */
   refFilter?: Record<string, string>
+  /** Takes the whole width of the form. */
+  wide?: boolean
+  /** Only asked for when another field has one of these values. Emptied otherwise. */
+  when?: Record<string, string[]>
   list?: boolean
   filter?: boolean
   default?: unknown
@@ -75,7 +79,7 @@ export const f = (name: string, label: string, type: Field['type'] = 'text', mor
 export const REQ = { required: true } as const
 export const LIST = { list: true } as const
 export const REQL = { required: true, list: true } as const
-export const patientField: Field = { name: 'patient_id', label: 'Patient', type: 'ref', ref: 'patients', required: true, list: true, fixed: true }
+export const patientField: Field = { name: 'patient_id', label: 'Patient', type: 'ref', ref: 'patients', required: true, list: true, wide: true, fixed: true }
 export const staff = (name: string, label: string, more: Partial<Field> = {}): Field => ({ name, label, type: 'ref', ref: 'staff', ...more })
 export const service = (category: string, more: Partial<Field> = {}): Field =>
   ({ name: 'service_id', label: 'Charge for', type: 'ref', ref: 'services', refFilter: { category }, help: 'Added to the patient\'s bill', ...more })

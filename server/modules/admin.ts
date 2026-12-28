@@ -52,8 +52,9 @@ export function adminRoutes(route: Route) {
     hospital: z.object({ name: need, tagline: text.default(''), address: text.default(''), phone: text.default(''), email: text.default(''), tax_pin: text.default(''), licence: text.default(''), bill_note: text.default(''), logo: z.string().max(400_000, 'Use a logo under 300 KB').regex(/^(data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+)?$/, 'Use a PNG or JPG').default('') }),
     money: z.object({ currency: need.max(5), symbol: need.max(5), pay_first: z.boolean(), mpesa_till: text.default('') }),
     security: z.object({ idle_minutes: z.coerce.number().int().min(5).max(720) }), payroll: rates,
+    confirmed: z.object({ lab: z.boolean(), vaccines: z.boolean(), prices: z.boolean(), tax: z.boolean() }),
   }
-  route('PUT', '/settings/:key', 'admin.settings', z.object({ key: z.enum(['hospital', 'money', 'security', 'payroll']), value: z.any() }), async (t, b, ctx) => {
+  route('PUT', '/settings/:key', 'admin.settings', z.object({ key: z.enum(['hospital', 'money', 'security', 'payroll', 'confirmed']), value: z.any() }), async (t, b, ctx) => {
     const r = SETTINGS[b.key]!.safeParse(b.value)
     if (!r.success) throw new Refusal(r.error.issues[0]!.message, 400, { fields: Object.fromEntries(r.error.issues.map((i) => [i.path.join('.'), i.message])) })
     await saveSetting(t, b.key, r.data)

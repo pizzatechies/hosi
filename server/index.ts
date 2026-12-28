@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
 import { join, dirname } from 'node:path'
 import { buildApp, newSetupCode } from './app.ts'
@@ -18,8 +19,9 @@ async function start() {
   const app = await buildApp(db, { setupCode, trustProxy: config.trustProxy, log: true })
   await app.listen({ port: config.port, host: config.host })
 
-  const lan = config.host === '0.0.0.0' ? Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => `http://${n!.address}:${config.port}`) : []
-  console.log(`\nHospital system running at http://localhost:${config.port}`)
+  const docker = existsSync('/.dockerenv') // the addresses seen inside a container are of no use outside it
+  const lan = config.host === '0.0.0.0' && !docker ? Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => `http://${n!.address}:${config.port}`) : []
+  console.log(docker ? '\nHospital system running. Open http://<this computer>:<PORT from .env> in a browser.' : `\nHospital system running at http://localhost:${config.port}`)
   if (lan.length) console.log(`On other devices in the building: ${lan.join(' or ')}`)
   if (!(await db.one('select count(*) n from users')).n) console.log(`\nFirst time here? Open that address and enter this setup code: ${setupCode}`)
   if (!config.url && !config.demo) console.log(`\nUsing the built-in database in ${config.dir}. It suits a small clinic on one computer. Larger hospitals should set DATABASE_URL to a PostgreSQL server.`)

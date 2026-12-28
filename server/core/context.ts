@@ -35,6 +35,7 @@ export interface Settings {
   ledger: { locked_to: string | null }
   payroll: PayrollRates
   demo: boolean
+  confirmed: Record<'lab' | 'vaccines' | 'prices' | 'tax', boolean>
 }
 export interface PayrollRates {
   /** Upper edge of each monthly band in cents; null for the last. */
@@ -63,6 +64,8 @@ export const DEFAULTS: Settings = {
     nssf_percent: 6, nssf_lower: 9_000_00, nssf_upper: 108_000_00, pension_cap: 30_000_00,
   },
   demo: false,
+  // Starting values a professional at the hospital must agree to before use.
+  confirmed: { lab: false, vaccines: false, prices: false, tax: false },
 }
 export async function getSettings(t: Tx): Promise<Settings> {
   const rows = await t.query<{ key: string; value: any }>('select key, value from settings')
