@@ -90,3 +90,9 @@ test('every kind of hospital starts with departments that exist', async () => {
   const { MODULES, SIZES } = await import('../server/core/access.ts'), known = new Set(MODULES.map((m) => m.key))
   for (const [size, list] of Object.entries(SIZES)) { for (const m of list) assert.ok(known.has(m), `${size}: ${m}`); if (['dental', 'eye', 'ent'].includes(size)) assert.ok(list.includes(size)) }
 })
+test('a note keeps its headings in order, and a bill says whose it is', async () => {
+  const doc = await w.as('Doctor'), { visit: v } = await visit(w)
+  ok(await doc('POST', `/visits/${v.id}/notes`, { kind: 'consultation', sections: { Plan: 'Rest', 'Presenting complaint': 'Cough', Examination: 'Clear chest' }, sign: true }))
+  assert.deepEqual(Object.keys(ok(await doc('GET', `/visits/${v.id}`)).notes[0].sections), ['Presenting complaint', 'Examination', 'Plan'])
+  const boss = await w.as('Manager'), b = ok(await boss('GET', `/invoices/${(await w.db.one('select id from invoices where visit_id = $1', [v.id])).id}`)); assert.equal(b.sex, 'female'); assert.ok(b.dob)
+})

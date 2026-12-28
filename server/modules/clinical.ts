@@ -48,7 +48,8 @@ export const NOTE_KINDS: Record<string, string[]> = {
   referral: ['Referred to', 'Reason', 'Summary', 'Treatment given'],
 }
 async function saveNote(t: Tx, ctx: Ctx, b: { visit_id: number; kind: string; sections: Record<string, string>; id?: number; sign: boolean; amends_id?: number }) {
-  const sections = Object.fromEntries(Object.entries(b.sections).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+  const order = NOTE_KINDS[b.kind] ?? [], place = (k: string) => (order.includes(k) ? order.indexOf(k) : order.length)
+  const sections = Object.fromEntries(Object.entries(b.sections).map(([k, v]) => [k, v.trim()] as const).filter(([, v]) => v).sort(([x], [y]) => place(x) - place(y)))
   if (!Object.keys(sections).length) throw new Refusal('Write something before saving.', 400)
   if (b.kind !== 'nursing' && !ctx.can('clinical.prescribe') && b.sign) throw new Refusal('Your role can only sign nursing notes.', 403)
   let row

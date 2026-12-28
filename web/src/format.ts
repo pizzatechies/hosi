@@ -45,3 +45,5 @@ export const minutes = (m: number) => { const n = Math.round(m); return n < 60 ?
 /** Stored words like "in_progress" become "In progress". */
 export const words = (s?: string | null) => { const t = (s ?? '').replaceAll('_', ' '); return WORDS[s ?? ''] ?? t.charAt(0).toUpperCase() + t.slice(1) }
 const WORDS: Record<string, string> = { mpesa: 'M-Pesa', iv: 'IV', cpap: 'CPAP', bipap: 'BiPAP', simv: 'SIMV', iud: 'IUD', sha: 'SHA', stat: 'Immediate', walk_in: 'Walk-in', icu: 'Intensive care', hdu: 'High dependency', ppe: 'PPE', eye: 'Eye care', ent: 'Ear, nose and throat', class_1_bite: 'Class I bite', class_2_bite: 'Class II bite', class_3_bite: 'Class III bite', '48_hours': 'First 48 hours', stock_take: 'Stock count' }
+/** "1 tablet", "20 tablets". Measures such as ml stay as they are. */
+export const units = (n: number, unit?: string | null) => `${num(n)} ${!unit || Number(n) === 1 || /^(ml|l|mg|g|kg|iu|mcg)$|s$/i.test(unit) ? unit ?? '' : /(x|ch|sh)$/.test(unit) ? `${unit}es` : `${unit}s`}`.trim()

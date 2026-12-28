@@ -161,7 +161,8 @@ create index on vitals (patient_id, taken_at desc);
 create index on vitals (visit_id, taken_at desc);
 create table notes (
   id bigint generated always as identity primary key, visit_id bigint not null references visits, patient_id bigint not null references patients,
-  kind text not null, sections jsonb not null, status text not null default 'draft' check (status in ('draft','signed')),
+  kind text not null, sections json not null, -- json, not jsonb: it keeps the order the headings were written in
+  status text not null default 'draft' check (status in ('draft','signed')),
   amends_id bigint references notes, author_id bigint not null references users,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(), signed_at timestamptz
 );

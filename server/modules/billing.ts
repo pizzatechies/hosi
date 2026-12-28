@@ -164,7 +164,7 @@ export async function requirePaid(t: Tx, visitId: number, urgent = false) {
   if (balance > 0) throw new Refusal(`Waiting for payment: ${s.money.symbol} ${(balance / 100).toLocaleString('en-KE', { minimumFractionDigits: 2 })} is still owed.`, 402)
 }
 
-const INVOICE = `select i.*, p.mrn, concat_ws(' ', p.first_name, p.middle_name, p.last_name) patient_name, v.visit_no, v.type visit_type, v.status visit_status, v.arrived_at, v.closed_at,
+const INVOICE = `select i.*, p.mrn, concat_ws(' ', p.first_name, p.middle_name, p.last_name) patient_name, p.dob, p.dob_estimated, p.sex, v.visit_no, v.type visit_type, v.status visit_status, v.arrived_at, v.closed_at,
     py.name payer_name, pc.member_no, x.total, x.payer_share, x.patient_share, x.paid, (x.patient_share + x.moved_to_patient - x.paid)::bigint balance, (x.payer_share - x.claim_settled)::bigint payer_balance
   from invoices i join patients p on p.id = i.patient_id join visits v on v.id = i.visit_id left join payers py on py.id = i.payer_id left join patient_cover pc on pc.id = v.cover_id
   join (${TOTALS}) x on x.invoice_id = i.id`
