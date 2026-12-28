@@ -26,7 +26,7 @@ function Entry() {
   const session = useMemo(() => { if (!me.data) return null; place.symbol = me.data.money.symbol; place.timezone = me.data.timezone; return makeSession(me.data) }, [me.data])
   if (pub.error) return <Gate><Problem error={pub.error} retry={pub.refetch} /></Gate>
   if (!pub.data) return null
-  if (pub.data.needs_setup) return <Setup />
+  if (pub.data.needs_setup) return <Setup pub={pub.data} />
   if (me.error && me.error.status !== 401) return <Gate><Problem error={me.error} retry={me.refetch} /></Gate>
   if (!session) return me.isPending && me.fetchStatus !== 'idle' ? null : <Login pub={pub.data} />
   if (session.me.user.must_change_password) return <Gate><Password forced /></Gate>

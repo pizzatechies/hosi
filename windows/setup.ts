@@ -21,7 +21,7 @@ async function settings() {
     '# Settings of the hospital system. After a change, choose Restart in "Look after the system".',
     '# The port staff open in the browser', `PORT=${await firstFree(3000, '0.0.0.0')}`,
     `TIMEZONE=${Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Nairobi'}`,
-    '# Asked for once, when the first administrator is created', `SETUP_CODE=${code}`,
+    '# Only asked for when the first administrator is created from another device', `SETUP_CODE=${code}`,
     '# The built-in PostgreSQL. To use another PostgreSQL server instead, add DATABASE_URL=postgres://user:password@server:5432/database',
     `DB_PORT=${await firstFree(54320, '127.0.0.1')}`, `DB_PASSWORD=${secret()}`, `DB_ADMIN_PASSWORD=${secret()}`, '',
   ].join('\r\n'), { flag: 'wx' })
@@ -57,7 +57,7 @@ try {
     console.log('Starting for the first time. This can take two minutes.')
     const up = await start(), out = rest[rest.indexOf('--out') + 1]!
     const lan = rest.includes('--network') ? addresses() : []
-    writeFileSync(out, `\ufeff[system]\r\nport=${port()}\r\ncode=${(await answer())?.needs_setup ? process.env.SETUP_CODE : ''}\r\nlan=${lan[0] ?? ''}\r\n`, 'utf16le')
+    writeFileSync(out, `\ufeff[system]\r\nport=${port()}\r\nfresh=${(await answer())?.needs_setup ? 'yes' : ''}\r\nlan=${lan[0] ?? ''}\r\n`, 'utf16le')
     writeFileSync(join(PROGRAM, 'address.ini'), `[system]\r\nport=${port()}\r\n`)
     if (!up) throw new Error(`It is installed but has not answered yet. See ${join(at.logs, 'hospital.log')}`)
     console.log('Running.')

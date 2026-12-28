@@ -27,8 +27,7 @@ To start again with fresh sample data, stop it and rename the `data/demo` folder
 ### On a Windows computer
 
 Run `Hospital-System-Setup.exe` on one computer that stays on (64-bit Windows 10 or newer). Everything is included and
-nothing else needs installing. At the end it shows the address and a one-time setup code. It then starts with Windows,
-and staff open it from the desktop, or in a browser on any device in the building.
+nothing else needs installing. At the end it opens, and you create the administrator. It then starts with Windows, and staff open it from the desktop, or in a browser on any device in the building.
 
 - Windows may say the publisher is unknown, because the file is not signed yet. Choose **More info**, then **Run anyway**.
 - If other devices cannot open it, set this computer's network to **Private** in Windows settings.
@@ -36,6 +35,8 @@ and staff open it from the desktop, or in a browser on any device in the buildin
 - **Try the demo** in the start menu opens a sample hospital, kept apart from the real one.
 - Records, settings, logs and daily backups are in `C:\ProgramData\Hospital System`. Removing the program keeps them.
 - To update, run the newer installer. Records stay.
+- Creating the administrator needs no code on this computer. From another device it asks for one, so that nobody else on the
+  network can do it first. **Look after the system** shows that code.
 
 Each push builds the installer and tests it on Windows: on GitHub open **Actions**, **Windows installer**, the newest run,
 **Artifacts**. To build it yourself on Linux: `bash windows/build.sh`.
@@ -80,7 +81,8 @@ npm run build
 npm start
 ```
 
-The setup code is printed in the same window. To use a PostgreSQL 16 server instead, set `DATABASE_URL`.
+Open it on the same computer to create the administrator. From another device it asks for the setup code printed in that
+window. To use a PostgreSQL 16 server instead, set `DATABASE_URL`.
 
 ### Before you open it to the internet
 

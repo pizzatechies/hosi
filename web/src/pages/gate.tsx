@@ -20,9 +20,9 @@ export function Login({ pub }: { pub: any }) {
     <footer><Powered /></footer></div><Wall /></div>
 }
 
-export function Setup() {
+export function Setup({ pub }: { pub: any }) {
   const [v, setV] = useState<Values>({ size: 'hospital' }), [errors, setErrors] = useState<Record<string, string>>({}), [bad, setBad] = useState(''), [busy, setBusy] = useState(false)
-  const fields = [fld('code', 'Setup code', { required: true, help: 'Printed in the window where the server is running', wide: true }), fld('hospital', 'Hospital or clinic name', { required: true, wide: true }), fld('branch', 'Town or branch', { required: true, wide: true }),
+  const fields = [...(pub.needs_code ? [fld('code', 'Setup code', { required: true, help: pub.code_help, wide: true })] : []), fld('hospital', 'Hospital or clinic name', { required: true, wide: true }), fld('branch', 'Town or branch', { required: true, wide: true }),
     fld('size', 'Kind of hospital', { type: 'select', wide: true, required: true, options: [['clinic', 'Clinic: outpatients, lab, pharmacy'], ['hospital', 'Hospital: adds wards, theatre, maternity, support'], ['dental', 'Dental hospital or clinic'], ['eye', 'Eye hospital or clinic'], ['ent', 'Ear, nose and throat hospital or clinic'], ['referral', 'Referral hospital: everything']], help: 'You can switch departments on or off later' }),
     fld('full_name', 'Your full name', { required: true }), fld('username', 'Your username', { required: true }), fld('password', 'Your password', { type: 'password', required: true, help: 'At least 10 characters', wide: true })]
   return <div className="gate"><div className="panel"><form style={{ maxWidth: 560 }} noValidate onSubmit={async (e) => { e.preventDefault(); setBusy(true); setBad(''); setErrors({}); try { await call('POST', '/setup', v); location.reload() } catch (x: any) { setErrors(x.fields ?? {}); setBad(x.message); setBusy(false) } }}>

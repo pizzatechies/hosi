@@ -31,7 +31,10 @@ Check 'start menu and desktop icons are there' { (Test-Path "$env:ProgramData\Mi
 Check 'the desktop icon opens it' { $p = Start-Process "$prog\Hospital System.exe" -PassThru; $p.WaitForExit(60000) -and $p.ExitCode -eq 0 }
 
 $web = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Check 'takes the setup code and creates the administrator' { (Post '/setup' @{ code = (Setting SETUP_CODE); hospital = 'Test Hospital'; branch = 'Main'; size = 'hospital'; full_name = 'Ann Boss'; username = 'ann'; password = 'correct-horse-9' }).ok }
+$form = @{ hospital = 'Test Hospital'; branch = 'Main'; size = 'hospital'; full_name = 'Ann Boss'; username = 'ann'; password = 'correct-horse-9' }
+$far = $h + @{ 'x-forwarded-for' = '192.168.1.50' }
+Check 'asks other devices for the setup code' { (Invoke-RestMethod "$url/api/public" -Headers $far).needs_code -and (Invoke-WebRequest "$url/api/setup" -Method Post -Headers $far -ContentType 'application/json' -Body ($form | ConvertTo-Json) -SkipHttpErrorCheck).StatusCode -eq 403 }
+Check 'creates the administrator on this computer without a code' { -not (Up).needs_code -and (Post '/setup' $form).ok }
 Check 'registers a patient' { (Post '/patients' @{ first_name = 'First'; last_name = 'Patient'; sex = 'female'; dob = '1990-01-01' }).mrn }
 Check 'comes back by itself after everything is killed, with the patient' {
   Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$prog*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }

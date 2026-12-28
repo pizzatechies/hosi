@@ -13,7 +13,7 @@ const own = !process.env.DATABASE_URL, url = process.env.DATABASE_URL ??= databa
 async function status() {
   const a = await answer()
   console.log(a ? `The hospital system is running.\n  On this computer: http://localhost:${port()}\n  On other devices: ${addresses().join(' or ') || 'this computer is not on a network'}` : `The hospital system is not running. Choose Restart, or read ${join(at.logs, 'hospital.log')}`)
-  if (a?.needs_setup) console.log(`  Not set up yet. The setup code is ${process.env.SETUP_CODE}`)
+  if (a?.needs_setup) console.log(`  Not set up yet. Open it on this computer to begin. To do it from another device, the setup code is ${process.env.SETUP_CODE}`)
   const copies = existsSync(at.backups) ? readdirSync(at.backups).filter((f) => f.endsWith('.dump')).map((f) => statSync(join(at.backups, f)).mtime).sort((x, y) => +y - +x) : []
   console.log(`  Last backup: ${copies[0]?.toLocaleString('en-GB') ?? 'none yet'}, in ${at.backups}`)
 }

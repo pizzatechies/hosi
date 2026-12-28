@@ -6,7 +6,7 @@ import type { Db, Tx } from '../db/index.ts'
 import { SIZES, MODULES } from './access.ts'
 import { audit, getSettings, saveSetting, system, type Ctx } from './context.ts'
 import { Refusal } from './errors.ts'
-import { need, parse } from './api.ts'
+import { need, opt, parse, text } from './api.ts'
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>
 const COST = { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
@@ -49,7 +49,18 @@ export async function currentUser(db: Tx, req: FastifyRequest): Promise<Ctx> {
   }
 }
 
-export function authRoutes(app: FastifyInstance, db: Db, setupCode: string) {
+/** True when a request comes from the very computer this runs on: whoever sits there is already in charge of it. */
+function sameComputer(req: FastifyRequest) {
+  if (['forwarded', 'via', 'x-real-ip', 'x-forwarded-for', 'x-forwarded-host', 'x-forwarded-proto'].some((h) => req.headers[h])) return false // a proxy: it may speak for anyone
+  const plain = (a?: string) => (a ?? '').replace(/^::ffff:/, ''), loop = (a: string) => /^(127\.[\d.]+|::1)$/.test(a)
+  const from = plain(req.socket.remoteAddress), here = plain(req.socket.localAddress), host = (req.headers.host ?? '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '')
+  // The address typed must be this computer's own, so a web page elsewhere cannot do it through the browser.
+  return loop(from) ? host === 'localhost' || loop(host) : !!from && from === here && host === here
+}
+
+export interface SetupOptions { code: string; /** Off where every visitor looks alike, as in Docker or behind a proxy. */ local: boolean }
+export function authRoutes(app: FastifyInstance, db: Db, setup: SetupOptions) {
+  const needsCode = (req: FastifyRequest) => !(setup.local && sameComputer(req))
   const cookie = { httpOnly: true, sameSite: 'lax', path: '/', secure: 'auto' } as const
   const startSession = async (t: Tx, req: FastifyRequest, userId: number, branchId: number) => {
     const token = randomBytes(32).toString('base64url')
@@ -59,22 +70,26 @@ export function authRoutes(app: FastifyInstance, db: Db, setupCode: string) {
     return token
   }
 
-  app.get('/api/public', async () => {
+  app.get('/api/public', async (req) => {
     const s = await getSettings(db)
     const { n } = await db.one<{ n: number }>('select count(*) n from users')
     return {
-      needs_setup: n === 0, name: s.hospital.name, tagline: s.hospital.tagline, logo: s.hospital.logo, demo: s.demo,
+      needs_setup: n === 0, ...(n === 0 ? { needs_code: needsCode(req), code_help: setup.local ? 'No code? Open this page on the computer where the hospital system is installed. It is not asked for there.' : 'Printed in the log on the computer where the hospital system is installed' } : {}), name: s.hospital.name, tagline: s.hospital.tagline, logo: s.hospital.logo, demo: s.demo,
       demo_users: s.demo ? await db.query(`select u.username, u.full_name, string_agg(r.name, ', ') role from users u join user_roles ur on ur.user_id = u.id
         join roles r on r.id = ur.role_id where u.active group by u.id order by u.id`) : undefined,
     }
   })
 
   app.post('/api/setup', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    // Asked first, so a stranger learns nothing else about the form.
+    if (needsCode(req)) {
+      const { code } = parse(z.object({ code: opt(text) }), req.body)
+      if (!timingSafeEqual(Buffer.from(sha((code ?? '').toUpperCase())), Buffer.from(sha(setup.code)))) throw new Refusal('That setup code is not right.', 403)
+    }
     const b = parse(z.object({
-      code: need, hospital: need, branch: need, size: z.enum(['clinic', 'hospital', 'dental', 'eye', 'ent', 'referral']),
+      hospital: need, branch: need, size: z.enum(['clinic', 'hospital', 'dental', 'eye', 'ent', 'referral']),
       full_name: need, username: need.regex(/^[a-z0-9._-]{3,40}$/i, 'Use 3 or more letters, numbers, dots or dashes'), password: passwordRule,
     }), req.body)
-    if (!timingSafeEqual(Buffer.from(sha(b.code.trim().toUpperCase())), Buffer.from(sha(setupCode)))) throw new Refusal('That setup code is not right. It is printed where the server is running.', 403)
     const password_hash = await hashPassword(b.password)
     const token = await db.tx(async (t) => {
       await t.query('lock table users in exclusive mode')

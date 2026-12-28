@@ -26,7 +26,7 @@ import { stockRoutes } from './modules/stock.ts'
 import { visitRoutes } from './modules/visits.ts'
 import { wardRoutes } from './modules/wards.ts'
 
-export interface AppOptions { setupCode?: string; trustProxy?: boolean; log?: boolean; rateLimits?: boolean }
+export interface AppOptions { setupCode?: string; localSetup?: boolean; trustProxy?: boolean; log?: boolean; rateLimits?: boolean }
 export const newSetupCode = () => randomBytes(5).toString('hex').toUpperCase()
 
 export async function buildApp(db: Db, o: AppOptions = {}) {
@@ -56,7 +56,7 @@ export async function buildApp(db: Db, o: AppOptions = {}) {
   })
 
   app.get('/api/health', async () => { await db.one('select 1 ok'); return { ok: true } })
-  authRoutes(app, db, o.setupCode ?? newSetupCode())
+  authRoutes(app, db, { code: o.setupCode ?? newSetupCode(), local: (o.localSetup ?? true) && !o.trustProxy })
   const route = makeRoute(app, db)
   for (const add of [patientRoutes, visitRoutes, clinicalRoutes, orderRoutes, pharmacyRoutes, stockRoutes, bloodRoutes, wardRoutes, billingRoutes, ledgerRoutes, peopleRoutes, reportRoutes, adminRoutes]) add(route)
   registerRoutes(route, registers)

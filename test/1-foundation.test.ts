@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { buildApp } from '../server/app.ts'
 import { lockData } from '../server/config.ts'
 import { ok, patient, PASSWORD, refused, world, type World } from './helpers.ts'
 
@@ -11,8 +12,22 @@ let w: World
 before(async () => { w = await world() })
 after(() => w.close())
 
-test('first-run setup needs the code, creates one administrator, then refuses', async () => {
-  const anon = w.call(''), body = { code: 'WRONG', hospital: 'Baraka Hospital', branch: 'Nakuru', size: 'clinic', full_name: 'Asha Mwangi', username: 'asha', password: 'a long passphrase' }
+test('only the computer it is installed on may be set up without the code', async () => {
+  const from = async (remoteAddress: string, headers: Record<string, string>, app = w.app) => {
+    const see = (await app.inject({ url: '/api/public', remoteAddress, headers })).json()
+    const r = await app.inject({ method: 'POST', url: '/api/setup', remoteAddress, headers: { 'x-hosi': '1', ...headers }, payload: { size: 'clinic' } }) // incomplete on purpose, so nobody is created
+    return [see.needs_code, r.statusCode]
+  }
+  const free = [false, 400], asked = [true, 403]
+  assert.deepEqual(await from('127.0.0.1', { host: 'localhost:3000' }), free); assert.deepEqual(await from('::1', { host: '[::1]:3000' }), free)
+  assert.deepEqual(await from('192.168.1.50', { host: '192.168.1.10:3000' }), asked, 'another device')
+  assert.deepEqual(await from('192.168.1.50', { host: 'localhost:3000' }), asked, 'another device claiming to be this one')
+  assert.deepEqual(await from('127.0.0.1', { host: 'localhost:3000', 'x-forwarded-for': '192.168.1.50' }), asked, 'through a proxy on this computer')
+  assert.deepEqual(await from('127.0.0.1', { host: 'evil.example:3000' }), asked, 'a web page pretending to be this computer')
+  const docker = await buildApp(w.db, { setupCode: 'TESTCODE', localSetup: false }); assert.deepEqual(await from('127.0.0.1', { host: 'localhost:3000' }, docker), asked); await docker.close()
+})
+test('first-run setup from another device needs the code, creates one administrator, then refuses', async () => {
+  const far = { host: '192.168.1.10:3000' }, anon = (m: string, u: string, b?: unknown) => w.call('')(m, u, b, far), body = { code: 'WRONG', hospital: 'Baraka Hospital', branch: 'Nakuru', size: 'clinic', full_name: 'Asha Mwangi', username: 'asha', password: 'a long passphrase' }
   assert.equal(ok(await anon('GET', '/public')).needs_setup, true)
   refused(await anon('POST', '/setup', body), 403, /setup code/)
   refused(await anon('POST', '/setup', { ...body, code: 'testcode', password: 'short' }), 400)

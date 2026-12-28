@@ -24,7 +24,7 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "Pizza Technologies"
 
 Var Port
-Var Code
+Var Fresh
 Var Lan
 Var Told
 
@@ -110,7 +110,7 @@ Section "-Start"
   nsExec::ExecToLog '${NODE} install $1 --out "$PLUGINSDIR\out.ini"'
   Pop $0
   ReadINIStr $Port "$PLUGINSDIR\out.ini" system port
-  ReadINIStr $Code "$PLUGINSDIR\out.ini" system code
+  ReadINIStr $Fresh "$PLUGINSDIR\out.ini" system fresh
   ReadINIStr $Lan "$PLUGINSDIR\out.ini" system lan
   ${If} $0 != 0
     SetErrorLevel 2
@@ -125,14 +125,13 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function Tell
-  ; Only a few lines fit here, so the code comes first
-  StrCpy $Told ""
-  ${If} $Code != ""
-    StrCpy $Told "Setup code, asked for once:  $Code$\r$\n"
+  ; Only a few lines fit here
+  StrCpy $Told "You can always open it from the desktop."
+  ${If} $Fresh != ""
+    StrCpy $Told "Next, create the administrator on this computer. It takes a minute.$\r$\n$\r$\n$Told"
   ${EndIf}
-  StrCpy $Told "$Told$\r$\nOn this computer, use the desktop icon."
   ${If} $Lan != ""
-    StrCpy $Told "$Told$\r$\nOn other devices in the building, open $Lan"
+    StrCpy $Told "$Told$\r$\nOther devices in the building use $Lan"
   ${EndIf}
 FunctionEnd
 Function Open

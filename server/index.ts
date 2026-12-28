@@ -16,14 +16,15 @@ async function start() {
   if (config.demo) await (await import('./seed/demo.ts')).seedDemo(db)
 
   const setupCode = config.setupCode ?? newSetupCode()
-  const app = await buildApp(db, { setupCode, trustProxy: config.trustProxy, log: true })
+  const docker = existsSync('/.dockerenv') // the addresses seen inside a container are of no use outside it
+  const localSetup = !docker && !config.trustProxy
+  const app = await buildApp(db, { setupCode, localSetup, trustProxy: config.trustProxy, log: true })
   await app.listen({ port: config.port, host: config.host })
 
-  const docker = existsSync('/.dockerenv') // the addresses seen inside a container are of no use outside it
   const lan = config.host === '0.0.0.0' && !docker ? Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal).map((n) => `http://${n!.address}:${config.port}`) : []
   console.log(docker ? '\nHospital system running. Open http://<this computer>:<PORT from .env> in a browser.' : `\nHospital system running at http://localhost:${config.port}`)
   if (lan.length) console.log(`On other devices in the building: ${lan.join(' or ')}`)
-  if (!(await db.one('select count(*) n from users')).n) console.log(`\nFirst time here? Open that address and enter this setup code: ${setupCode}`)
+  if (!(await db.one('select count(*) n from users')).n) console.log(localSetup ? `\nFirst time here? Open that address on this computer and fill in the form. To do it from another device, use this setup code: ${setupCode}` : `\nFirst time here? Open that address and enter this setup code: ${setupCode}`)
   if (!config.url && !config.demo) console.log(`\nUsing the built-in database in ${config.dir}. It is meant for trying things out: a power cut can damage it. For real patients use the Windows installer, Docker, or set DATABASE_URL to a PostgreSQL server.`)
 
   let busy = false, saved = ''
