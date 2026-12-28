@@ -4,11 +4,11 @@ param([Parameter(Mandatory)][string]$Setup)
 $ErrorActionPreference = 'Stop'
 $prog = "$env:ProgramFiles\Hospital System"; $data = "$env:ProgramData\Hospital System"
 if (Test-Path $data) { throw "This computer already has a hospital system in $data" }
-$n = 0
+$n = 0; $bad = 0
 function Check([string]$what, [scriptblock]$test) {
-  $t = Get-Date; $r = & $test
-  if (-not $r) { throw "FAILED: $what" }
-  $script:n++; Write-Host ("ok {0,2}  {1}  ({2:n1}s)" -f $script:n, $what, ((Get-Date) - $t).TotalSeconds)
+  $t = Get-Date; $why = ''; try { $r = & $test } catch { $r = $false; $why = "$_" }
+  $script:n++; if (-not $r) { $script:bad++ }
+  Write-Host ("{0} {1,2}  {2}  ({3:n1}s) {4}" -f $(if ($r) { 'ok    ' } else { 'FAILED' }), $script:n, $what, ((Get-Date) - $t).TotalSeconds, $why)
 }
 function Until([int]$seconds, [scriptblock]$test) { $end = (Get-Date).AddSeconds($seconds); while ((Get-Date) -lt $end) { try { $r = & $test; if ($r) { return $r } } catch { }; Start-Sleep -Milliseconds 700 }; return $false }
 function Setting($k) { ((Get-Content "$data\settings.env") -match "^$k=")[0].Split('=', 2)[1] }
@@ -22,7 +22,7 @@ function Post($path, $body) { Invoke-RestMethod "$url/api$path" -Method Post -He
 function Patients { (Invoke-RestMethod "$url/api/patients" -Headers $h -WebSession $web).total }
 Check 'answers, and asks to be set up' { (Up).needs_setup }
 Check 'serves the pages, with the Pizza Technologies script bundle' { (Invoke-WebRequest $url -UseBasicParsing).Content -match '<script' }
-Check 'runs under the limited service account' { (schtasks /query /tn 'Hospital System' /xml | Out-String) -match 'S-1-5-19' -and @(Get-CimInstance Win32_Process -Filter "name='postgres.exe'" | Where-Object { $_.ExecutablePath -like "$prog*" } | ForEach-Object { (Invoke-CimMethod $_ GetOwner).User } | Where-Object { $_ -ne 'LOCAL SERVICE' }).Count -eq 0 }
+Check 'runs under the limited service account' { (schtasks /query /tn 'Hospital System' /xml | Out-String) -match 'S-1-5-19' -and @(Get-CimInstance Win32_Process -Filter "name='postgres.exe'" | Where-Object { $_.ExecutablePath -like "$prog*" } | ForEach-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwner).User } | Where-Object { $_ -ne 'LOCAL SERVICE' }).Count -eq 0 }
 Check 'uses the Microsoft runtime it brought along' { $m = Get-Process postgres | Where-Object Path -like "$prog*" | Select-Object -First 1 | ForEach-Object Modules | Where-Object ModuleName -eq 'VCRUNTIME140.dll'; $m.FileName -like "$prog*" }
 Check 'ordinary users cannot open patient data' { $who = (Get-Acl $data).Access.IdentityReference.Value; Write-Host ($who -join ', '); $who.Count -eq 3 -and -not ($who -match 'Users|Everyone|Authenticated') }
 Check 'the database only listens on this computer' { @(Get-NetTCPConnection -State Listen -LocalPort (Setting DB_PORT) | Where-Object LocalAddress -ne '127.0.0.1').Count -eq 0 }
@@ -48,4 +48,5 @@ Check 'reports its state' { (Tool status) -match 'is running' }
 Check 'the demo opens beside it' { $p = Start-Process cmd.exe "/c `"`"$prog\demo.cmd`"`"" -PassThru -WindowStyle Minimized; $ok = Until 150 { (Invoke-RestMethod 'http://localhost:3100/api/public' -TimeoutSec 3).demo }; taskkill /t /f /pid $p.Id | Out-Null; $ok }
 Check 'uninstalls, and keeps the records' { $p = Start-Process "$prog\Uninstall.exe" '/S' -PassThru -Wait; (Until 120 { -not (Test-Path "$prog\node.exe") -and -not (Test-Path "$prog\Uninstall.exe") }) -and (Test-Path "$data\database\PG_VERSION") -and -not (Until 2 { Up }) -and -not (Get-NetFirewallRule -DisplayName 'Hospital System' -ErrorAction SilentlyContinue) }
 Check 'installing once more finds the records again' { (Install) -eq 0 -and (Until 60 { Up }).name -eq 'Test Hospital' }
+if ($bad) { throw "$bad of $n checks failed" }
 Write-Host "`nAll $n checks passed on $((Get-CimInstance Win32_OperatingSystem).Caption)"

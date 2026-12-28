@@ -40,3 +40,16 @@ jobs:
           Get-ChildItem "$env:ProgramData\Hospital System" -Recurse -Depth 1 | Format-Table FullName, Length
           Get-Content "$env:ProgramData\Hospital System\logs\*.log" -Tail 60
           schtasks /query /tn "Hospital System" /v /fo list
+  pictures:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: Hospital-System-Setup }
+      - run: ./windows/pictures.ps1 -Setup "$PWD\Hospital-System-Setup.exe"
+        shell: powershell
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pictures, path: pictures }
