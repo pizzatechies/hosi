@@ -36,7 +36,7 @@ const shape = (fields: Field[], need?: string[]) => z.object(Object.fromEntries(
 const token = (v: unknown, ctx: Ctx) => (v === 'now' ? new Date().toISOString() : v === 'me' ? ctx.userId : v)
 /** `today` as a default means the hospital's date, so the database works it out. */
 async function fillDefaults(t: Tx, fields: Field[], data: any, ctx: Ctx) {
-  for (const f of fields) if (data[f.name] == null && f.default !== undefined)
+  for (const f of fields) if ((data[f.name] == null || data[f.name] === '') && f.default !== undefined)
     data[f.name] = f.default === 'today' ? (await t.one('select current_date d')).d : token(f.default, ctx)
 }
 
@@ -57,7 +57,9 @@ export async function chargeRow(t: Tx, ctx: Ctx, r: Register, row: any) {
 
 export async function createRow(t: Tx, ctx: Ctx, r: Register, input: any) {
   const fields = r.fields.filter((f) => !f.auto)
-  const data: any = parse(shape(fields), input)
+  const given: any = { ...input }
+  await fillDefaults(t, fields, given, ctx)
+  const data: any = parse(shape(fields), given)
   await fillDefaults(t, r.fields, data, ctx)
   if (r.branch) data.branch_id = ctx.branchId
   if (r.visit) {
@@ -104,9 +106,9 @@ export function registerRoutes(route: Route, registers: Register[]) {
     if (r.fields.some((f) => f.name === 'active')) { if (!b.archived) where.push('r.active') } else if (!r.core) where.push(b.archived ? 'true' : 'r.archived_at is null')
     if (b.q) add(`(${r.search.map((s) => `(${s})::text ilike '%' || ? || '%'`).join(' or ')})`, b.q)
     if (b.patient_id && r.fields.some((f) => f.name === 'patient_id')) add('r.patient_id = ?', b.patient_id)
-    const when = r.dateField ?? 'created_at'
-    if (b.from) add(`r.${when}::date >= ?`, b.from)
-    if (b.to) add(`r.${when}::date <= ?`, b.to)
+    const when = r.dateField ?? (r.core ? null : 'created_at')
+    if (when && b.from) add(`r.${when}::date >= ?`, b.from)
+    if (when && b.to) add(`r.${when}::date <= ?`, b.to)
     for (const f of r.fields) {
       const v = (b as any)[`f_${f.name}`]
       if (typeof v === 'string' && v !== '') add(f.type === 'ref' ? `r.${f.name} = ?::bigint` : f.type === 'bool' ? `r.${f.name} = ?::boolean` : `r.${f.name}::text = ?`, v)

@@ -48,9 +48,9 @@ export async function openVisit(t: Tx, ctx: Ctx, b: NewVisit) {
   // An outpatient visit nobody closed on an earlier day must not block today's.
   if (old && old.stale && old.type !== 'inpatient' && old.branch_id === ctx.branchId) await closeVisit(t, ctx, old.id, 'Closed when the patient came back')
   else if (old) throw new Refusal(`This patient already has an open visit (${old.visit_no}).`)
-  const cover = b.coverId ? await t.maybe('select *, valid_to < current_date over from patient_cover where id = $1 and patient_id = $2 and active', [b.coverId, p.id]) : null
+  const cover = b.coverId ? await t.maybe('select *, valid_to < current_date ended from patient_cover where id = $1 and patient_id = $2 and active', [b.coverId, p.id]) : null
   if (b.coverId && !cover) throw notFound('Insurance cover')
-  if (cover?.over) throw new Refusal(`This cover ended on ${cover.valid_to}.`)
+  if (cover?.ended) throw new Refusal(`This cover ended on ${cover.valid_to}.`)
   const { seen } = await t.one('select exists (select 1 from visits where patient_id = $1) seen', [p.id])
   const v = await t.one(`insert into visits (visit_no, patient_id, branch_id, type, department_id, provider_id, payer_id, cover_id, is_new, complaint, triage_level, arrival_mode, created_by)
     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) returning *`,

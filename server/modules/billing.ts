@@ -211,7 +211,7 @@ export function billingRoutes(route: Route) {
     const v = await t.maybe('select * from visits where id = $1', [b.id]); if (!v) throw notFound('Visit')
     const cover = b.cover_id ? await t.maybe('select * from patient_cover where id = $1 and patient_id = $2 and active', [b.cover_id, v.patient_id]) : null
     if (b.cover_id && !cover) throw notFound('Insurance cover')
-    if (cover?.valid_to && (await t.one('select $1::date < current_date over', [cover.valid_to])).over) throw new Refusal(`This cover ended on ${cover.valid_to}.`)
+    if (cover?.valid_to && (await t.one('select $1::date < current_date ended', [cover.valid_to])).ended) throw new Refusal(`This cover ended on ${cover.valid_to}.`)
     await setPayer(t, ctx, b.id, cover?.payer_id ?? null, cover?.id ?? null)
   })
 

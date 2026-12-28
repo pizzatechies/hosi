@@ -129,20 +129,23 @@ export function orderRoutes(route: Route) {
       const st = { waiting: `o.status = 'requested'`, working: `o.status in ('collected','in_progress')`, review: `o.status = 'resulted'`, released: `o.status = 'verified'`, all: 'true' }[b.show]
       const where = `o.branch_id = $1 and o.category = '${dep}' and ${st} and ($2::text is null or ${PATIENT_NAME} ilike '%' || $2 || '%' or p.mrn ilike '%' || $2 || '%' or o.order_no ilike '%' || $2 || '%' or o.specimen_no ilike '%' || $2 || '%') and ($3::date is null or o.ordered_at::date = $3)`
       const p = [ctx.branchId, b.q ?? null, b.on ?? null]
+      const rows = await t.query(`${LIST} where ${where} order by ${b.show === 'released' || b.show === 'all' ? 'o.id desc' : `array_position(array['stat','urgent','routine'], o.priority), o.ordered_at`} limit $4 offset $5`, [...p, b.size, (b.page - 1) * b.size])
+      if (!ctx.can(`${dep}.edit`)) for (const r of rows) if (r.status !== 'verified') r.critical = null
       return {
         total: (await t.one(`select count(*) n from orders o join patients p on p.id = o.patient_id where ${where}`, p)).n,
-        rows: await t.query(`${LIST} where ${where} order by ${b.show === 'released' || b.show === 'all' ? 'o.id desc' : `array_position(array['stat','urgent','routine'], o.priority), o.ordered_at`} limit $4 offset $5`, [...p, b.size, (b.page - 1) * b.size]),
+        rows,
         counts: await t.one(`select count(*) filter (where status = 'requested') waiting, count(*) filter (where status in ('collected','in_progress')) working, count(*) filter (where status = 'resulted') review from orders where branch_id = $1 and category = '${dep}'`, [ctx.branchId]),
       }
     })
   }
   route('GET', '/orders/:id', ['laboratory.view', 'radiology.view', 'clinical.view'], byId, async (t, b, ctx) => {
     const o = await t.maybe(`${LIST} where o.id = $1`, [b.id]); if (!o) throw notFound('Order')
-    const inside = ctx.can('laboratory.view') || ctx.can('radiology.view')
-    if (!inside && o.status !== 'verified' && o.status !== 'done') throw new Refusal('This result has not been released yet.', 403)
+    // Until a result is released, only the department working on it can see values.
+    const show = ['verified', 'done'].includes(o.status) || ctx.can(`${o.category}.edit`)
     await audit(t, ctx, 'opened order', 'order', o.id, undefined, o.patient_id)
+    if (!show) return { ...o, critical: false, released: false, analytes: [], report: null, files: [], people: {} }
     return {
-      ...o, analytes: await t.query(`select a.*, r.value, r.flag, r.low, r.high from lab_analytes a left join lab_results r on r.analyte_id = a.id and r.order_id = $1 where a.service_id = $2 and (a.active or r.id is not null) order by a.sort, a.id`, [o.id, o.service_id]),
+      ...o, released: ['verified', 'done'].includes(o.status), analytes: await t.query(`select a.*, r.value, r.flag, r.low, r.high from lab_analytes a left join lab_results r on r.analyte_id = a.id and r.order_id = $1 where a.service_id = $2 and (a.active or r.id is not null) order by a.sort, a.id`, [o.id, o.service_id]),
       report: await t.maybe('select r.*, u.full_name reported_by_name, u.title from imaging_reports r left join users u on u.id = r.reported_by where order_id = $1', [o.id]) ?? null,
       files: await t.query('select id, name, mime, size from files where order_id = $1 order by id', [o.id]),
       people: await t.one(`select (select full_name from users where id = $1) collected, (select full_name from users where id = $2) performed, (select full_name from users where id = $3) verified`, [o.collected_by, o.performed_by, o.verified_by]),
