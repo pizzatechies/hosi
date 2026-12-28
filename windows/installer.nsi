@@ -125,12 +125,14 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Function Tell
-  StrCpy $Told "On this computer, open it from the desktop or the start menu."
-  ${If} $Lan != ""
-    StrCpy $Told "$Told$\r$\n$\r$\nOn other devices in the building, open $Lan in a browser."
-  ${EndIf}
+  ; Only a few lines fit here, so the code comes first
+  StrCpy $Told ""
   ${If} $Code != ""
-    StrCpy $Told "$Told$\r$\n$\r$\nThe setup code, asked for once, is  $Code"
+    StrCpy $Told "Setup code, asked for once:  $Code$\r$\n"
+  ${EndIf}
+  StrCpy $Told "$Told$\r$\nOn this computer, use the desktop icon."
+  ${If} $Lan != ""
+    StrCpy $Told "$Told$\r$\nOn other devices in the building, open $Lan"
   ${EndIf}
 FunctionEnd
 Function Open

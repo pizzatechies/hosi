@@ -29,7 +29,12 @@ export const port = () => Number(process.env.PORT || 3000)
 export const databaseUrl = (name = 'hospital', user = 'hospital', password = process.env.DB_PASSWORD) => `postgres://${user}:${password}@127.0.0.1:${process.env.DB_PORT}/${name}`
 /** What the hospital system on this port says about itself, or undefined when nothing answers. */
 export const answer = async (p = port()): Promise<any> => fetch(`http://127.0.0.1:${p}/api/public`, { signal: AbortSignal.timeout(2500) }).then((r) => (r.ok ? r.json() : undefined)).catch(() => undefined)
-export const addresses = () => Object.values(networkInterfaces()).flat().filter((n) => n && n.family === 'IPv4' && !n.internal && !n.address.startsWith('169.254.')).map((n) => `http://${n!.address}:${port()}`)
+/** Where other devices can open it. Adapters that only exist inside this computer come last, if they are all there is. */
+export function addresses() {
+  const all = Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).filter((n) => n.family === 'IPv4' && !n.internal && !n.address.startsWith('169.254.')).map((n) => ({ name, url: `http://${n.address}:${port()}` })))
+  const real = all.filter((n) => !/vEthernet|VirtualBox|VMware|WSL|Docker|Hyper-V/i.test(n.name))
+  return (real.length ? real : all).map((n) => n.url)
+}
 
 export async function wait(seconds: number) { for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(700)) if (await answer()) return true; return false }
 export async function start() { run('schtasks', ['/run', '/tn', TASK], 'Windows did not start the hospital system.'); return wait(180) }

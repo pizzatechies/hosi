@@ -57,7 +57,7 @@ try {
     console.log('Starting for the first time. This can take two minutes.')
     const up = await start(), out = rest[rest.indexOf('--out') + 1]!
     const lan = rest.includes('--network') ? addresses() : []
-    writeFileSync(out, `\ufeff[system]\r\nport=${port()}\r\ncode=${(await answer())?.needs_setup ? process.env.SETUP_CODE : ''}\r\nlan=${lan.join(' or ')}\r\n`, 'utf16le')
+    writeFileSync(out, `\ufeff[system]\r\nport=${port()}\r\ncode=${(await answer())?.needs_setup ? process.env.SETUP_CODE : ''}\r\nlan=${lan[0] ?? ''}\r\n`, 'utf16le')
     writeFileSync(join(PROGRAM, 'address.ini'), `[system]\r\nport=${port()}\r\n`)
     if (!up) throw new Error(`It is installed but has not answered yet. See ${join(at.logs, 'hospital.log')}`)
     console.log('Running.')
