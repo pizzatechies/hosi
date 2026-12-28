@@ -9,7 +9,7 @@ import { enqueue, leaveQueue, openVisitById, PATIENT, PATIENT_NAME, type Station
 export async function placeOrder(t: Tx, ctx: Ctx, b: { visitId: number; serviceId: number; priority?: string; clinicalInfo?: string | null }) {
   const v = await openVisitById(t, b.visitId)
   const s = await t.maybe('select * from services where id = $1 and active', [b.serviceId]); if (!s) throw notFound('Service')
-  if (!['laboratory', 'radiology', 'procedure', 'dental', 'nursing', 'maternity'].includes(s.category)) throw new Refusal('This service is booked in its own department, not ordered here.')
+  if (!['laboratory', 'radiology', 'procedure', 'dental', 'eye', 'ent', 'nursing', 'maternity'].includes(s.category)) throw new Refusal('This service is booked in its own department, not ordered here.')
   if ((s.category === 'laboratory' || s.category === 'radiology') && !ctx.on(s.category)) throw new Refusal('This department is switched off.')
   const dup = await t.maybe(`select order_no from orders where visit_id = $1 and service_id = $2 and status in ('requested','collected','in_progress')`, [v.id, s.id])
   if (dup) throw new Refusal(`${s.name} is already waiting to be done (${dup.order_no}).`)

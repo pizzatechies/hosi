@@ -3,6 +3,7 @@ import type { Tx } from '../db/index.ts'
 import { byId, day, id, money, need, none, opt, page, text, type Route } from '../core/api.ts'
 import { audit, nextNumber, type Ctx } from '../core/context.ts'
 import { Refusal, notFound } from '../core/errors.ts'
+import { addCharge } from './billing.ts'
 import { moneyAccount, post } from './ledger.ts'
 
 type MoveKind = 'receipt' | 'dispense' | 'return' | 'transfer_in' | 'transfer_out' | 'adjustment' | 'write_off' | 'ward_use'
@@ -48,6 +49,28 @@ export async function issueStock(t: Tx, ctx: Ctx, b: { itemId: number; storeId: 
     taken.push({ batch: r, qty: q }); cost += value(q, r.unit_cost); left = Math.round((left - q) * 1000) / 1000
   }
   return { taken, cost }
+}
+
+/** Sells something from the shelf, such as a frame or a hearing aid: on the bill, out of stock, and in the books. */
+export async function sellItem(t: Tx, ctx: Ctx, b: { visitId: number; itemId: number; quantity?: number; category: string; source: [string, number] }) {
+  const qty = b.quantity ?? 1, it = await t.one('select * from items where id = $1', [b.itemId])
+  const s = await t.maybe(`select s.id from stores s join batches x on x.store_id = s.id where s.branch_id = $1 and s.active and s.kind <> 'ward' and x.item_id = $2 and (x.expiry is null or x.expiry > current_date) group by s.id having sum(x.quantity) >= $3 order by (s.kind = 'pharmacy') desc, s.id limit 1`, [ctx.branchId, it.id, qty])
+  if (!s) throw new Refusal(`${it.name} is out of stock.`, 409)
+  await addCharge(t, ctx, { visitId: b.visitId, itemId: it.id, quantity: qty, category: b.category, source: b.source })
+  const { cost } = await issueStock(t, ctx, { itemId: it.id, storeId: s.id, qty }, 'dispense', { type: b.source[0], id: b.source[1] })
+  await post(t, ctx, { memo: `Sold ${it.name}`, source: b.source, lines: [{ account: '5000', debit: cost }, { account: '1300', credit: cost }] })
+}
+/** Puts goods back into the batches they came from, newest issue first. Returns their cost. */
+export async function takeBack(t: Tx, ctx: Ctx, type: string, refId: number, note: string, quantity = Infinity) {
+  let left = quantity, cost = 0
+  for (const m of await t.query(`select batch_id, -sum(quantity) q, max(id) last from stock_moves where ref_type = $1 and ref_id = $2 group by batch_id having sum(quantity) < 0 order by last desc`, [type, refId])) {
+    if (left <= 0) break
+    const q = Math.min(left, m.q), batch = await t.one('update batches set quantity = quantity + $2 where id = $1 returning *', [m.batch_id, q])
+    await move(t, ctx, batch, q, 'return', { type, id: refId, note })
+    cost += value(q, batch.unit_cost); left -= q
+  }
+  await post(t, ctx, { memo: `Returned to stock: ${note}`, source: [type, refId], lines: [{ account: '1300', debit: cost }, { account: '5000', credit: cost }] })
+  return cost
 }
 
 export function stockRoutes(route: Route) {

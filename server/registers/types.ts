@@ -67,6 +67,7 @@ export interface Register {
   import?: boolean
   dateField?: string
   empty?: string
+  /** Runs before saving. It may refuse, or fill in `auto` fields. */
   check?: (t: Tx, data: any, ctx: Ctx, before?: any) => Promise<void>
   after?: (t: Tx, row: any, ctx: Ctx, before?: any) => Promise<void>
 }

@@ -9,6 +9,7 @@ import { AccountList, Bills, Budgets, Claims, Debtors, Expenses, Journals, Shift
 import { PatientList } from './patients.tsx'
 import { PayrollRuns, Rota } from './people.tsx'
 import { RegisterList, useMeta } from './register.tsx'
+import { OnePatient } from './special.tsx'
 import { Moh705, Moh717, Overview } from './reports.tsx'
 import { Controlled, Dispensing, PurchaseOrders, Reorder, StockList, StoreRequests, SupplierBalances } from './stock.tsx'
 import { BedBoard, Discharged, Inpatients } from './wards.tsx'
@@ -24,6 +25,9 @@ const TABS: Record<string, Tab[]> = {
   wards: [['beds', 'Bed board', () => <BedBoard />], ['inpatients', 'Inpatients', Inpatients], ['discharged', 'Discharged', Discharged], 'fluids', 'wards'],
   icu: [['beds', 'Bed board', () => <BedBoard kinds={['icu', 'hdu']} />, ['wards.view', 'frontdesk.view']]],
   vaccination: [['due', 'Due and late', VaccinesDue], 'immunizations', 'vaccines'],
+  dental: [['waiting', 'Waiting', () => <Queue station="dental" />, ['clinical.view', 'frontdesk.view']], ['chart', 'Tooth chart', () => <OnePatient module="dental" />], 'dental_records', 'dental_plans'],
+  eye: [['waiting', 'Waiting', () => <Queue station="eye" />, ['clinical.view', 'frontdesk.view']], ['patient', 'One patient', () => <OnePatient module="eye" />], 'eye_exams', 'glasses_rx', 'optical_orders'],
+  ent: [['waiting', 'Waiting', () => <Queue station="ent" />, ['clinical.view', 'frontdesk.view']], ['patient', 'One patient', () => <OnePatient module="ent" />], 'ent_exams', 'hearing_tests'],
   theatre: ['theatre_bookings', 'theatre_rooms'],
   laboratory: [['worklist', 'Worklist', () => <Worklist of="laboratory" />]], radiology: [['worklist', 'Worklist', () => <Worklist of="radiology" />]],
   bloodbank: [['requests', 'Requests', BloodRequests], ['stock', 'Blood stock', BloodStock], 'donors'],

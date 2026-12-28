@@ -14,6 +14,10 @@ export function reportRoutes(route: Route) {
     await n('today_appointments', 'frontdesk.view', `select count(*) n from appointments where branch_id = $1 and starts_at::date = current_date and status = 'booked'`)
     await n('in_triage', 'clinical.view', `select count(*) n from queue where branch_id = $1 and station = 'triage' and status = 'waiting'`)
     await n('in_consultation', 'clinical.view', `select count(*) n from queue where branch_id = $1 and station = 'consultation' and status = 'waiting'`)
+    for (const s of ['dental', 'eye', 'ent']) await n(`in_${s}`, `${s}.view`, `select count(*) n from queue where branch_id = $1 and station = '${s}' and status = 'waiting'`)
+    await n('glasses_ready', 'eye.view', `select count(*) n from optical_orders where branch_id = $1 and archived_at is null and status = 'ready'`)
+    await n('glasses_late', 'eye.view', `select count(*) n from optical_orders where branch_id = $1 and archived_at is null and status = 'ordered' and due_on < current_date`)
+    await n('dental_late', 'dental.view', `select count(*) n from dental_lab_orders where branch_id = $1 and archived_at is null and status in ('sent','sent_again') and due_on < current_date`)
     await n('mine', 'clinical.prescribe', `select count(*) n from visits where branch_id = $1 and provider_id = $2 and status = 'open' and type <> 'inpatient'`, [b, ctx.userId])
     await n('drafts', 'clinical.edit', `select count(*) n from notes where author_id = $1 and status = 'draft'`, [ctx.userId])
     await n('lab_waiting', 'laboratory.view', `select count(*) n from orders where branch_id = $1 and category = 'laboratory' and status in ('requested','collected','in_progress')`)
@@ -82,6 +86,7 @@ export function reportRoutes(route: Route) {
         from wards w left join beds b on b.ward_id = w.id left join admissions a on a.bed_id = b.id where w.branch_id = $1 and w.active group by w.id order by w.id`, p),
       maternity: await t.query(`select mode, count(*) n from deliveries where branch_id = $1 and archived_at is null and ${when('delivered_at')} group by 1 order by 1`, p),
       newborns: await t.query(`select n.outcome, count(*) n from newborns n join deliveries d on d.id = n.delivery_id where d.branch_id = $1 and n.archived_at is null and ${when('d.delivered_at')} group by 1 order by 1`, p),
+      special: await t.query(['Eye clinic', 'eye_exams', 'visit_id', 'true', 'ENT clinic', 'ent_exams', 'visit_id', 'true', 'Hearing tests', 'hearing_tests', 'id', 'true', 'Dental clinic', 'dental_records', 'visit_id', 'true', 'Tooth fillings', 'dental_records', 'id', `tooth_state = 'filled' and service_id is not null`, 'Teeth taken out', 'dental_records', 'id', `tooth_state = 'missing' and service_id is not null`].flatMap((x, i, a) => (i % 4 ? [] : [`select ${i} sort, '${x}' clinic, count(distinct ${a[i + 2]}) n from ${a[i + 1]} where branch_id = $1 and archived_at is null and ${a[i + 3]} and ${when('created_at')}`])).join(' union all ') + ' order by sort', p),
       operations: (await t.one(`select count(*) n from theatre_bookings where branch_id = $1 and archived_at is null and status = 'completed' and ${when('starts_at')}`, p)).n,
       orders: await t.query(`select o.category, s.name service, count(*) n from orders o join services s on s.id = o.service_id where o.branch_id = $1 and o.status in ('verified','done') and ${when('o.performed_at')} group by 1, 2 order by 1, 3 desc`, p),
       prescriptions: (await t.one(`select count(*) n from prescriptions where branch_id = $1 and status <> 'cancelled' and ${when('created_at')}`, p)).n,

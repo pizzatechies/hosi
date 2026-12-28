@@ -5,7 +5,7 @@ import { audit, nextNumber, type Ctx } from '../core/context.ts'
 import { Refusal, notFound } from '../core/errors.ts'
 import { addCharge, finaliseInvoice, invoiceTotals } from './billing.ts'
 
-export const STATIONS = ['triage', 'consultation', 'laboratory', 'radiology', 'pharmacy', 'cashier'] as const
+export const STATIONS = ['triage', 'consultation', 'dental', 'eye', 'ent', 'laboratory', 'radiology', 'pharmacy', 'cashier'] as const
 export type Station = (typeof STATIONS)[number]
 export const PATIENT_NAME = `concat_ws(' ', p.first_name, p.middle_name, p.last_name)`
 export const PATIENT = `p.id patient_id, p.mrn, ${PATIENT_NAME} patient_name, p.sex, p.dob, p.dob_estimated, p.phone,
@@ -23,12 +23,13 @@ export async function openVisitById(t: Tx, visitId: number) {
   return v
 }
 
+const LETTER: Record<Station, string> = { triage: 'T', consultation: 'C', dental: 'D', eye: 'E', ent: 'N', laboratory: 'L', radiology: 'R', pharmacy: 'P', cashier: 'K' }
 /** Tickets restart every day per station: T-007. */
 export async function enqueue(t: Tx, ctx: Ctx, visitId: number, station: Station, priority?: number) {
   const open = await t.maybe(`select id from queue where visit_id = $1 and station = $2 and status in ('waiting','serving')`, [visitId, station])
   if (open) return open.id as number
   const v = await t.one(`select v.branch_id, v.type, v.triage_level, to_char(current_date, 'YYYYMMDD') d from visits v where id = $1`, [visitId])
-  const ticket = await nextNumber(t, `ticket:${v.branch_id}:${station}:${v.d}`, station[0]!.toUpperCase(), 3)
+  const ticket = await nextNumber(t, `ticket:${v.branch_id}:${station}:${v.d}`, LETTER[station], 3)
   const q = await t.one('insert into queue (visit_id, branch_id, station, ticket, priority) values ($1,$2,$3,$4,$5) returning id',
     [visitId, v.branch_id, station, ticket, priority ?? v.triage_level ?? (v.type === 'emergency' ? 2 : 4)])
   return q.id as number

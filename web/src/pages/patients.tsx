@@ -9,6 +9,7 @@ import { Dialog, useAsk } from '../ui/dialog.tsx'
 import { fld, FormFields, initial, outgoing, type Field, type Values } from '../ui/fields.tsx'
 import { Band, Facts, Find, Page, Pager, Ready, Sheet, Status, Table } from '../ui/kit.tsx'
 import { toast } from '../ui/toast.tsx'
+import { useStations } from './frontdesk.tsx'
 import { useAdd, useMeta, usePage, useParam } from './register.tsx'
 
 export const GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-']
@@ -44,7 +45,7 @@ export function PatientList() {
 export const ARRIVALS = ['Walked in', 'Ambulance', 'Police', 'Carried in', 'Referred']
 /** Opens a visit: outpatient, emergency, or a walk-in for one service. */
 export function useStartVisit() {
-  const ask = useAsk(), go = useNavigate(), { can } = useSession()
+  const ask = useAsk(), go = useNavigate(), { can } = useSession(), stations = useStations()
   return (p: any, o: { type?: 'outpatient' | 'emergency' | 'walk_in'; appointment?: any } = {}) => {
     const emergency = o.type === 'emergency', cover = (p.cover ?? []).filter((c: any) => c.active)
     ask({
@@ -53,7 +54,7 @@ export function useStartVisit() {
       fields: [
         ...(emergency ? [fld('triage_level', 'How urgent', { type: 'select', required: true, options: [[1, '1. Resuscitation: now'], [2, '2. Emergency: within 10 minutes'], [3, '3. Urgent: within 30 minutes'], [4, '4. Less urgent: within 1 hour'], [5, '5. Not urgent']] }), fld('arrival_mode', 'How they came', { type: 'select', options: ARRIVALS.map((a) => [a, a]) })]
           : [fld('type', 'Visit type', { type: 'select', required: true, options: [['outpatient', 'Outpatient, sees a doctor'], ['walk_in', 'Walk-in, for a test or service only'], ['emergency', 'Emergency']] })]),
-        fld('station', 'Send first to', { type: 'select', required: true, options: ['triage', 'consultation', 'laboratory', 'radiology', 'pharmacy', 'cashier'] }), fld('service_id', 'Charge for', { type: 'ref', ref: 'services', refFilter: { category: 'consultation' }, help: 'Added to the bill now' }),
+        fld('station', 'Send first to', { type: 'select', required: true, options: stations }), fld('service_id', 'Charge for', { type: 'ref', ref: 'services', help: 'Added to the bill now' }),
         fld('cover_id', 'Who pays', { type: 'select', options: cover.map((c: any) => [c.id, `${c.payer_name}, ${c.member_no}`]), help: cover.length ? 'Not set means the patient pays' : 'No insurance on record, so the patient pays' }), fld('provider_id', 'Doctor', { type: 'ref', ref: 'providers' }), fld('complaint', 'Reason for coming', { wide: true }),
       ], then: (r) => { if (can('clinical.view') && emergency) go(`/visit/${r.id}`) },
     })

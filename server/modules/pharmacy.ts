@@ -5,7 +5,7 @@ import { audit, nextNumber, type Ctx } from '../core/context.ts'
 import { Refusal, notFound } from '../core/errors.ts'
 import { addCharge, requirePaid, voidChargeFor } from './billing.ts'
 import { post } from './ledger.ts'
-import { issueStock } from './stock.ts'
+import { issueStock, takeBack } from './stock.ts'
 import { enqueue, leaveQueue, openVisitById, PATIENT, PATIENT_NAME } from './visits.ts'
 
 export interface Warning { level: 'serious' | 'notice'; text: string }
@@ -142,16 +142,7 @@ export function pharmacyRoutes(route: Route) {
     if (b.quantity > x.dispensed) throw new Refusal(`Only ${x.dispensed} were handed out.`, 400, { fields: { quantity: 'Too much' } })
     await t.query(`update prescription_items set dispensed = dispensed - $2, quantity = quantity - $2, status = case when quantity - $2 <= 0 then 'stopped' else status end where id = $1 and quantity > $2`, [x.id, b.quantity])
     if (b.quantity >= x.quantity) await t.query(`update prescription_items set dispensed = 0, status = 'stopped', stopped_by = $2, stopped_at = now() where id = $1`, [x.id, ctx.userId])
-    // Goes back to the batches it came from, newest issue first.
-    let left = b.quantity, cost = 0
-    for (const m of await t.query(`select batch_id, -sum(quantity) q, max(id) last from stock_moves where ref_type = 'prescription_item' and ref_id = $1 group by batch_id having sum(quantity) < 0 order by last desc`, [x.id])) {
-      if (left <= 0) break
-      const q = Math.min(left, m.q)
-      const batch = await t.one('update batches set quantity = quantity + $2 where id = $1 returning *', [m.batch_id, q])
-      await t.query(`insert into stock_moves (item_id, store_id, batch_id, quantity, unit_cost, kind, ref_type, ref_id, note, user_id) values ($1,$2,$3,$4,$5,'return','prescription_item',$6,$7,$8)`, [batch.item_id, batch.store_id, batch.id, q, batch.unit_cost, x.id, b.reason, ctx.userId])
-      cost += Math.round(q * batch.unit_cost); left -= q
-    }
-    await post(t, ctx, { memo: `Returned: ${x.medicine}`, source: ['prescription_item', x.id], lines: [{ account: '1300', debit: cost }, { account: '5000', credit: cost }] })
+    await takeBack(t, ctx, 'prescription_item', x.id, b.reason, b.quantity)
     await rebill(t, ctx, x, x.visit_id, x.quantity - b.quantity, `Returned: ${b.reason}`)
     await refreshRx(t, x.prescription_id)
     await audit(t, ctx, 'took back medicine', 'visit', x.visit_id, { medicine: x.medicine, quantity: b.quantity, reason: b.reason }, x.patient_id)

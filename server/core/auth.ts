@@ -71,7 +71,7 @@ export function authRoutes(app: FastifyInstance, db: Db, setupCode: string) {
 
   app.post('/api/setup', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
     const b = parse(z.object({
-      code: need, hospital: need, branch: need, size: z.enum(['clinic', 'hospital', 'referral']),
+      code: need, hospital: need, branch: need, size: z.enum(['clinic', 'hospital', 'dental', 'eye', 'ent', 'referral']),
       full_name: need, username: need.regex(/^[a-z0-9._-]{3,40}$/i, 'Use 3 or more letters, numbers, dots or dashes'), password: passwordRule,
     }), req.body)
     if (!timingSafeEqual(Buffer.from(sha(b.code.trim().toUpperCase())), Buffer.from(sha(setupCode)))) throw new Refusal('That setup code is not right. It is printed where the server is running.', 403)

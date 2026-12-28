@@ -1,4 +1,4 @@
-import { Download, Plus, Upload } from 'lucide-react'
+import { Download, Plus, Printer, Upload } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import type { Register } from '../../../server/registers/types.ts'
@@ -54,13 +54,15 @@ function Prices({ s, close }: { s: any; close: () => void }) {
 }
 function PriceBox({ value, save, label }: { value: number | null; save: (v: number | null) => void; label: string }) { const [v, set] = useState(value); return <MoneyInput aria-label={label} value={v} onChange={set} onBlur={() => { if (v !== value) save(v) }} /> }
 
-function Row({ r, id, close }: { r: Reg; id: number; close: () => void }) {
-  const q = useGet(`/r/${r.key}/${id}`, { keep: false }), ask = useAsk(), { can } = useSession(), [send, busy] = useSend(), [prices, setPrices] = useState(false)
-  return <Dialog title={q.data?._title || r.one} sub={r.one} onClose={close} large={r.fields.length > 14}><div className="dl-b"><Ready q={q}>{(row) => <Facts of={[...r.fields.map((f): [string, any, 'wide'?] => [f.label, f.type === 'bool' && !row[f.name] ? '' : show(f as Field, row), f.type === 'textarea' ? 'wide' : undefined]), ['Added', when(row.created_at)]]} />}</Ready></div>
-    {q.data && r.can_edit && <div className="dl-f" style={{ justifyContent: 'flex-start' }}>
+/** Records a patient takes home on paper. */
+const PRINTS: Record<string, (row: any) => string> = { glasses_rx: (x) => `/print/glasses/${x.id}`, hearing_tests: (x) => `/print/hearing/${x.id}`, dental_plans: (x) => `/print/dental_plan/${x.patient_id}` }
+export function Row({ r, id, close }: { r: Reg; id: number; close: () => void }) {
+  const q = useGet(`/r/${r.key}/${id}`, { keep: false }), ask = useAsk(), { can } = useSession(), [send, busy] = useSend(), [prices, setPrices] = useState(false), print = q.data && PRINTS[r.key] && <Link className="btn" to={PRINTS[r.key]!(q.data)}><Printer size={16} />Print</Link>
+  return <Dialog title={q.data?._title ? q.data._title[0].toUpperCase() + q.data._title.slice(1) : r.one} sub={r.one} onClose={close} large={r.fields.length > 14}><div className="dl-b"><Ready q={q}>{(row) => <Facts of={[...r.fields.map((f): [string, any, 'wide'?] => [f.label, f.type === 'bool' && !row[f.name] ? '' : show(f as Field, row), f.type === 'textarea' ? 'wide' : undefined]), ['Added', when(row.created_at)]]} />}</Ready></div>
+    {q.data && !r.can_edit && print && <div className="dl-f">{print}</div>}{q.data && r.can_edit && <div className="dl-f" style={{ justifyContent: 'flex-start' }}>
       {r.actions?.filter((a) => Object.entries(a.when ?? {}).every(([k, vals]) => vals.includes(String(q.data[k])))).map((a) => <button key={a.key} disabled={busy} className={`btn ${a.tone ?? 'main-act'}`} onClick={() => (a.ask?.length || a.tone ? ask({ title: a.label, fields: (a.ask ?? []).map((f) => ({ ...f, required: f.required || a.need?.includes(f.name) })), values: q.data, labels: q.data, button: a.label, danger: a.tone === 'danger', to: ['POST', `/r/${r.key}/${id}/${a.key}`], done: (x) => x?.message ?? 'Saved' }) : send('POST', `/r/${r.key}/${id}/${a.key}`, {}, (x: any) => x?.message ?? 'Saved'))}>{a.label}</button>)}
       <button className="btn" onClick={() => ask({ title: `Change ${r.one.toLowerCase()}`, fields: editable(r), values: q.data, labels: q.data, lock: (f) => !!f.fixed, to: ['PATCH', `/r/${r.key}/${id}`], done: 'Changes saved', large: editable(r).length > 14, run: (v) => call('PATCH', `/r/${r.key}/${id}`, Object.fromEntries(Object.entries(v).filter(([k]) => !r.fields.find((f) => f.name === k)?.fixed))) })}>Change</button>
-      {r.key === 'services' && can('admin.settings') && <button className="btn" onClick={() => setPrices(true)}>Insurer prices</button>}
+      {print}{r.key === 'services' && can('admin.settings') && <button className="btn" onClick={() => setPrices(true)}>Insurer prices</button>}
       {'active' in q.data ? <button className={`btn ${q.data.active ? 'danger' : ''}`} onClick={() => send('POST', `/r/${r.key}/${id}/remove`, {}, q.data.active ? 'Switched off' : 'Switched on')}>{q.data.active ? 'Switch off' : 'Switch on'}</button>
         : !q.data.archived_at && 'archived_at' in q.data && <button className="btn danger" onClick={() => ask({ title: `Remove this ${r.one.toLowerCase()}?`, note: 'It leaves the lists. A copy stays in the records, and the activity log keeps your name.', button: 'Remove', danger: true, to: ['POST', `/r/${r.key}/${id}/remove`], done: 'Removed', then: close })}>Remove</button>}
     </div>}{prices && <Prices s={q.data} close={() => setPrices(false)} />}</Dialog>

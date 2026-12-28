@@ -14,7 +14,7 @@ export const ACCOUNTS: [string, string, 'asset' | 'liability' | 'equity' | 'inco
   ['2150', 'Other staff deductions payable', 'liability'], ['2300', 'Loans', 'liability'],
   ['3000', 'Capital', 'equity'], ['3100', 'Retained earnings', 'equity'],
   ['4000', 'Consultations', 'income'], ['4010', 'Laboratory', 'income'], ['4020', 'Radiology', 'income'], ['4030', 'Pharmacy', 'income'],
-  ['4040', 'Wards', 'income'], ['4050', 'Theatre and procedures', 'income'], ['4060', 'Maternity', 'income'], ['4090', 'Other services', 'income'],
+  ['4040', 'Wards', 'income'], ['4050', 'Theatre and procedures', 'income'], ['4060', 'Maternity', 'income'], ['4070', 'Optical shop', 'income'], ['4090', 'Other services', 'income'],
   ['4800', 'Grants and donations', 'income'], ['4900', 'Discounts given', 'income'],
   ['5000', 'Cost of medicine and supplies', 'expense'], ['5010', 'Stock written off', 'expense'], ['5100', 'Salaries and wages', 'expense'],
   ['5110', 'Employer NSSF and housing levy', 'expense'], ['5200', 'Utilities', 'expense'], ['5210', 'Rent', 'expense'],
@@ -24,7 +24,7 @@ export const ACCOUNTS: [string, string, 'asset' | 'liability' | 'equity' | 'inco
 ]
 const INCOME: Record<string, string> = {
   consultation: '4000', laboratory: '4010', radiology: '4020', medicine: '4030', bed: '4040', nursing: '4040',
-  theatre: '4050', procedure: '4050', dental: '4050', maternity: '4060',
+  theatre: '4050', procedure: '4050', dental: '4050', eye: '4050', ent: '4050', optical: '4070', maternity: '4060',
 }
 export const incomeAccount = (category: string) => INCOME[category] ?? '4090'
 export const moneyAccount = (method: string) => ({ cash: '1000', mpesa: '1010', card: '1030' })[method] ?? '1020'

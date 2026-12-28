@@ -230,7 +230,7 @@ create table stores (
 create table items (
   id bigint generated always as identity primary key, code text not null unique, name text not null,
   generic_name text, drug_class text, form text, strength text, unit text not null default 'unit',
-  kind text not null default 'medicine' check (kind in ('medicine','consumable','vaccine','other')),
+  kind text not null default 'medicine' check (kind in ('medicine','consumable','vaccine','optical','hearing','other')),
   price bigint not null default 0 check (price >= 0), reorder_level numeric not null default 0,
   controlled boolean not null default false, active boolean not null default true, created_at timestamptz not null default now()
 );

@@ -162,7 +162,9 @@ export function registerRoutes(route: Route, registers: Register[]) {
     const fields = r.fields.filter((f) => !f.auto && !f.fixed && f.name in b)
     if (!fields.length) return before
     const data: any = parse(shape(fields), b)
-    await r.check?.(t, { ...before, ...data }, ctx, before)
+    const merged: any = { ...before, ...data }
+    await r.check?.(t, merged, ctx, before)
+    for (const f of r.fields) if (f.auto && merged[f.name] !== before[f.name]) data[f.name] = merged[f.name]
     if (!r.core) data.updated_at = new Date().toISOString()
     const row = await update(t, r.table, b.id, data)
     await r.after?.(t, row, ctx, before)

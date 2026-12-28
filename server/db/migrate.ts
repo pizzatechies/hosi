@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import type { Db } from './index.ts'
-import { registers, columnSql } from '../registers/index.ts'
+import { tableOrder, columnSql } from '../registers/index.ts'
 
 const dir = new URL('./migrations/', import.meta.url)
 
@@ -25,7 +25,7 @@ async function syncRegisters(db: Db) {
     have.get(r.t)!.add(r.c)
   }
   const sql: string[] = []
-  for (const r of registers) {
+  for (const r of tableOrder) {
     const cols = have.get(r.table)
     if (r.core) {
       for (const f of r.fields) if (!cols?.has(f.name)) throw new Error(`Register ${r.key}: column ${f.name} is missing from ${r.table}`)

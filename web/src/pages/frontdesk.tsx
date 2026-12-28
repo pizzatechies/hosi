@@ -10,25 +10,29 @@ import { Empty, Find, Owes, Pager, Person, Powered, Ready, Sheet, Status, Table,
 import { BookButton, RegisterPatient, useStartVisit } from './patients.tsx'
 import { usePage, useParam } from './register.tsx'
 
-export const STATIONS: [string, string][] = [['triage', 'Triage'], ['consultation', 'Doctor'], ['laboratory', 'Laboratory'], ['radiology', 'Imaging'], ['pharmacy', 'Pharmacy'], ['cashier', 'Cashier']]
+export const STATIONS: [string, string][] = [['triage', 'Triage'], ['consultation', 'Doctor'], ['dental', 'Dental'], ['eye', 'Eye clinic'], ['ent', 'ENT clinic'], ['laboratory', 'Laboratory'], ['radiology', 'Imaging'], ['pharmacy', 'Pharmacy'], ['cashier', 'Cashier']]
+export const SPECIAL = ['dental', 'eye', 'ent']
+/** The stops a patient can be sent to: only departments that are switched on. */
+export const useStations = () => { const { on } = useSession(); return STATIONS.filter(([k]) => ['triage', 'consultation', 'cashier'].includes(k) || on(k)) }
 export function Queue({ station }: { station: string }) {
   const q = useGet<any[]>(`/queue?station=${station}`, { every: 10_000 }), { can } = useSession(), [send, busy] = useSend(), ask = useAsk(), go = useNavigate()
+  const stations = useStations(), special = SPECIAL.includes(station)
   const act = can('frontdesk.edit', 'clinical.edit', 'laboratory.edit', 'pharmacy.edit', 'radiology.edit', 'billing.collect')
   const room = localStorage.getItem('hosi-room') ?? ''
-  const see = async (r: any) => { if (r.status === 'waiting' && !await send('POST', `/queue/${r.id}/call`, { room })) return; if (station === 'consultation' && can('clinical.edit')) await call('POST', `/visits/${r.visit_id}/start`, {}).catch(() => {}); go(`/visit/${r.visit_id}${station === 'triage' ? '?tab=vitals' : ''}`) }
-  const forward = (r: any) => ask({ title: `Send ${r.patient_name} to`, button: 'Send', fields: [fld('station', 'Next stop', { type: 'select', required: true, options: STATIONS.filter(([k]) => k !== station) })], to: ['POST', '/queue'], extra: { visit_id: r.visit_id, leave: station }, done: 'Sent on' })
+  const see = async (r: any) => { if (r.status === 'waiting' && !await send('POST', `/queue/${r.id}/call`, { room })) return; if (station !== 'triage' && can('clinical.edit')) await call('POST', `/visits/${r.visit_id}/start`, {}).catch(() => {}); go(`/visit/${r.visit_id}${station === 'triage' ? '?tab=vitals' : special ? `?tab=${station}` : ''}`) }
+  const forward = (r: any) => ask({ title: `Send ${r.patient_name} to`, button: 'Send', fields: [fld('station', 'Next stop', { type: 'select', required: true, options: stations.filter(([k]) => k !== station) })], to: ['POST', '/queue'], extra: { visit_id: r.visit_id, leave: station }, done: 'Sent on' })
   return <Sheet flush><Ready q={q}>{(rows) => <Table rows={rows} empty="Nobody is waiting here." cols={[
     { h: 'Ticket', w: 80, v: (r: any) => <span className="strong">{r.ticket}</span> }, { h: 'Patient', v: (r) => <Person p={r} hint={r.complaint} /> }, { h: 'Urgency', v: (r) => <Triage n={r.triage_level} /> },
     { h: 'Waiting', v: (r) => (r.status === 'serving' ? <Status s="serving">Called{r.room ? ` to ${r.room}` : ''}</Status> : minutes(r.waited)) }, { h: 'Owes', num: true, v: (r) => <Owes n={r.balance} /> },
     { h: '', v: (r) => act && <div className="row" style={{ justifyContent: 'flex-end' }}>{r.status === 'waiting' ? <button className="btn sm" disabled={busy} onClick={() => send('POST', `/queue/${r.id}/call`, { room }, `Called ${r.ticket}`)}>Call</button> : <button className="btn sm" disabled={busy} onClick={() => send('POST', `/queue/${r.id}/back`, {}, 'Back in the queue')}>Put back</button>}
-      {['triage', 'consultation'].includes(station) && can('clinical.view') && <button className="btn sm main-act" disabled={busy} onClick={() => see(r)}>{station === 'triage' ? 'Triage' : 'See patient'}</button>}{can('frontdesk.edit', 'clinical.edit') && <button className="btn sm" onClick={() => forward(r)}>Send on</button>}<button className="btn sm quiet" disabled={busy} onClick={() => ask({ title: `${r.patient_name} left without being seen?`, button: 'Take out of the queue', to: ['POST', `/queue/${r.id}/left`], done: 'Taken out of the queue' })}>Left</button></div> },
+      {['triage', 'consultation', ...SPECIAL].includes(station) && can('clinical.view') && (!special || can(`${station}.view`)) && <button className="btn sm main-act" disabled={busy} onClick={() => see(r)}>{station === 'triage' ? 'Triage' : 'See patient'}</button>}{can('frontdesk.edit', 'clinical.edit') && <button className="btn sm" onClick={() => forward(r)}>Send on</button>}<button className="btn sm quiet" disabled={busy} onClick={() => ask({ title: `${r.patient_name} left without being seen?`, button: 'Take out of the queue', to: ['POST', `/queue/${r.id}/left`], done: 'Taken out of the queue' })}>Left</button></div> },
   ]} />}</Ready></Sheet>
 }
 export function RoomBox() { const [v, set] = useState(localStorage.getItem('hosi-room') ?? ''); return <input style={{ width: 150 }} placeholder="Your room" aria-label="Your room, shown on the waiting-room screen" value={v} onChange={(e) => { set(e.target.value); localStorage.setItem('hosi-room', e.target.value) }} /> }
 
 export function Queues() {
-  const [st, setSt] = useParam('station', 'triage'), counts = useGet<any[]>('/queue/counts', { every: 10_000 }), { can } = useSession()
-  return <><div className="tools"><div className="seg" role="group" aria-label="Station">{STATIONS.map(([k, l]) => { const c = counts.data?.find((x) => x.station === k); return <button key={k} aria-pressed={st === k} onClick={() => setSt(k)}>{l}{c?.waiting ? ` (${c.waiting})` : ''}</button> })}</div><RoomBox /><div className="end">{can('frontdesk.view') && <a className="btn sm" href="/display" target="_blank" rel="noopener">Waiting-room screen</a>}</div></div><Queue station={st} /></>
+  const [st, setSt] = useParam('station', 'triage'), counts = useGet<any[]>('/queue/counts', { every: 10_000 }), { can } = useSession(), stations = useStations()
+  return <><div className="tools"><div className="seg" role="group" aria-label="Station">{stations.map(([k, l]) => { const c = counts.data?.find((x) => x.station === k); return <button key={k} aria-pressed={st === k} onClick={() => setSt(k)}>{l}{c?.waiting ? ` (${c.waiting})` : ''}</button> })}</div><RoomBox /><div className="end">{can('frontdesk.view') && <a className="btn sm" href="/display" target="_blank" rel="noopener">Waiting-room screen</a>}</div></div><Queue station={st} /></>
 }
 
 export function Appointments() {
@@ -54,7 +58,7 @@ export function Emergency() {
 
 /** For a television in the waiting room. Ticket numbers only, never names. */
 export function Board() {
-  const q = useGet('/queue/board', { every: 5_000 }), { me } = useSession(), COLOR: Record<string, string> = { triage: 'clinical', consultation: 'clinical', laboratory: 'diag', radiology: 'diag', pharmacy: 'pharm', cashier: 'money' }, name = (s: string) => STATIONS.find(([k]) => k === s)?.[1] ?? s
+  const q = useGet('/queue/board', { every: 5_000 }), { me } = useSession(), COLOR: Record<string, string> = { triage: 'clinical', consultation: 'clinical', dental: 'clinical', eye: 'clinical', ent: 'clinical', laboratory: 'diag', radiology: 'diag', pharmacy: 'pharm', cashier: 'money' }, name = (s: string) => STATIONS.find(([k]) => k === s)?.[1] ?? s
   return <div className="board"><h1>{me.hospital.name}</h1><Ready q={q}>{(d) => <><div className="now" aria-live="polite">{d.calling.map((c: any) => <div className="call" key={c.ticket + c.station} style={{ '--line': `var(--${COLOR[c.station]})` } as any}><b>{c.ticket}</b><span>{c.room || name(c.station)}</span></div>)}{!d.calling.length && <p style={{ fontSize: '1.5rem' }}>Please wait. Your ticket number will show here.</p>}</div>
     <div className="next">{d.waiting.map((w: any) => <p key={w.station}><strong>{name(w.station)}</strong>, waiting: {w.tickets.slice(0, 8).join(', ')}{w.tickets.length > 8 ? ` and ${w.tickets.length - 8} more` : ''}</p>)}</div></>}</Ready><footer><span>{day(today())}</span><Powered /></footer></div>
 }
